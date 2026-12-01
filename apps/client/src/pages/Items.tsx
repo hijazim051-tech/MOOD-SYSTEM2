@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { AssistantDraft } from "../lib/moodAssistant";
 import { supabase } from "../lib/supabase";
 import { moveToTrash } from "../lib/trash";
 import { logActivity } from "../lib/activityLog";
@@ -139,7 +140,15 @@ const emptyDetailForm: DetailForm = {
   isImportant: false,
 };
 
-export default function Items() {
+type ItemsProps = {
+  assistantRequest: { draft: AssistantDraft; branchId: string } | null;
+  onAssistantRequestConsumed: () => void;
+};
+
+const sameName = (left: string, right: string) =>
+  left.trim().toLowerCase().replace(/[أإآ]/g, "ا") === right.trim().toLowerCase().replace(/[أإآ]/g, "ا");
+
+export default function Items({ assistantRequest, onAssistantRequestConsumed }: ItemsProps) {
   const { effectiveBranchId, selectedBranch } = useBranch();
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedSection, setSelectedSection] =
@@ -161,6 +170,59 @@ export default function Items() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [assistantBranchId, setAssistantBranchId] = useState<string | null>(null);
+  const [assistantFeedback, setAssistantFeedback] = useState("");
+
+  useEffect(() => {
+    if (loading || saving || !assistantRequest) return;
+    onAssistantRequestConsumed();
+
+    const { draft, branchId } = assistantRequest;
+    if (branchId !== effectiveBranchId) {
+      setAssistantFeedback("الفرع تغيّر. ابعث الأمر مرة ثانية.");
+      return;
+    }
+    if (showProductForm || showDetailForm) {
+      setAssistantFeedback("سكّر نموذج الإدخال الحالي قبل استعمال المساعد.");
+      return;
+    }
+
+    setAssistantFeedback("");
+    if (draft.kind === "product") {
+      if (products.some((product) => belongsToSection(product, draft.section) && sameName(product.name, draft.name))) {
+        setAssistantFeedback("فيه منتج بنفس الاسم في القسم. افتحه من القائمة.");
+        return;
+      }
+      setAssistantBranchId(branchId);
+      setSelectedSection(draft.section);
+      setSelectedProductId(null);
+      setProductForm({ ...emptyProductForm, name: draft.name });
+      setArtificialKind(draft.accessory ? "accessory" : "flower");
+      setShowProductForm(true);
+      return;
+    }
+
+    const matches = products.filter((product) => sameName(product.name, draft.product));
+    if (matches.length !== 1) {
+      setAssistantFeedback("تأكد من اسم المنتج. لازم يطابق منتج واحد موجود.");
+      return;
+    }
+    const [product] = matches;
+    const section = sections.find(({ key }) => belongsToSection(product, key));
+    if (!section || section.key === "artificial") {
+      setAssistantFeedback("افتح المنتج من القائمة لإدارة تفاصيل هذا الصنف.");
+      return;
+    }
+    if (product.details.some((detail) => sameName(detail.name, draft.name))) {
+      setAssistantFeedback("التفصيل موجود. افتحه لتعديل كميته.");
+      return;
+    }
+    setAssistantBranchId(branchId);
+    setSelectedSection(section.key);
+    setSelectedProductId(product.id);
+    setDetailForm({ ...emptyDetailForm, name: draft.name, stock: draft.stock });
+    setShowDetailForm(true);
+  }, [assistantRequest, effectiveBranchId, loading, onAssistantRequestConsumed, products, saving, showDetailForm, showProductForm]);
 
   useEffect(() => {
     void loadProducts();
@@ -275,12 +337,16 @@ export default function Items() {
   }
 
   function openAddProduct() {
+    setAssistantBranchId(null);
+    setAssistantFeedback("");
     setProductForm({ ...emptyProductForm });
     setArtificialKind("flower");
     setShowProductForm(true);
   }
 
   function openEditProduct(product: Product) {
+    setAssistantBranchId(null);
+    setAssistantFeedback("");
     setProductForm({
       id: product.id,
       name: product.name,
@@ -298,6 +364,10 @@ export default function Items() {
 
   async function saveProduct() {
     if (!currentSection) return;
+    if (assistantBranchId && assistantBranchId !== effectiveBranchId) {
+      alert("الفرع تغيّر. افتح نموذج جديد.");
+      return;
+    }
 
     if (!productForm.name.trim()) {
       alert("اكتب اسم المنتج");
@@ -444,11 +514,15 @@ export default function Items() {
   }
 
   function openAddDetail() {
+    setAssistantBranchId(null);
+    setAssistantFeedback("");
     setDetailForm({ ...emptyDetailForm });
     setShowDetailForm(true);
   }
 
   function openEditDetail(detail: ProductDetail) {
+    setAssistantBranchId(null);
+    setAssistantFeedback("");
     setDetailForm({
       id: detail.id,
       name: detail.color || detail.name,
@@ -463,6 +537,10 @@ export default function Items() {
 
   async function saveDetail() {
     if (!selectedProduct || !selectedSection) return;
+    if (!effectiveBranchId || (assistantBranchId && assistantBranchId !== effectiveBranchId)) {
+      alert("اختار الفرع المطلوب قبل حفظ المخزون.");
+      return;
+    }
 
     if (!detailForm.name.trim()) {
       alert(`اكتب ${getDetailLabel(selectedSection)}`);
@@ -503,7 +581,6 @@ export default function Items() {
 
         if (error) throw error;
 
-        if (!effectiveBranchId) throw new Error("اختر فرعًا محددًا قبل تعديل المخزون");
         const oldStock = Number(oldDetail?.stock || 0);
         const newStock = Number(detailForm.stock || 0);
         const difference = newStock - oldStock;
@@ -555,7 +632,6 @@ export default function Items() {
 
         if (error) throw error;
 
-        if (!effectiveBranchId) throw new Error("اختر فرعًا محددًا قبل إضافة مخزون");
         const initialStock = Number(detailForm.stock || 0);
         if (initialStock !== 0) {
           await adjustBranchStock({
@@ -618,6 +694,7 @@ export default function Items() {
 
   return (
     <div className="space-y-7 p-8" dir="rtl">
+      {assistantFeedback && <p role="status" className="rounded-xl bg-amber-50 p-4 text-amber-900">{assistantFeedback}</p>}
       <div>
         <h1 className="text-4xl font-bold">إدارة المنتجات</h1>
         <p className="mt-1 text-gray-500">
@@ -903,6 +980,11 @@ export default function Items() {
           title={productForm.id ? "تعديل المنتج" : "إضافة منتج"}
           onClose={() => setShowProductForm(false)}
         >
+          {assistantBranchId && (
+            <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+              {selectedBranch?.name} · راجع العملية والفرع قبل الحفظ.
+            </p>
+          )}
           <Field label="اسم المنتج">
             <input
               value={productForm.name}
@@ -974,6 +1056,11 @@ export default function Items() {
           }
           onClose={() => setShowDetailForm(false)}
         >
+          {assistantBranchId && (
+            <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+              {selectedBranch?.name} · راجع الفرع والكمية. أسعار اللون الجديد تُسجّل من المشتريات.
+            </p>
+          )}
           {selectedSection !== "artificial" && (
             <Field label={getDetailLabel(selectedSection)}>
               <input

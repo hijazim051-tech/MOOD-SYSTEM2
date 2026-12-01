@@ -10,7 +10,9 @@ import {
 import { supabase } from "./lib/supabase";
 import Inventory from "./pages/Inventory";
 import Settings from "./pages/Settings";
-import Sidebar from "./components/Sidebar";
+import Sidebar, { getVisiblePages } from "./components/Sidebar";
+import MoodAssistant from "./components/MoodAssistant";
+import type { AssistantDraft } from "./lib/moodAssistant";
 import Login from "./pages/Login";
 import { getCurrentUserRole } from "./lib/auth";
 import { getCurrentUserPageAccess, PAGE_PERMISSION_KEYS } from "./lib/pageAccess";
@@ -74,6 +76,7 @@ type AppNotification = {
 
 function App() {
   const [page, setPage] = useState("dashboard");
+  const [assistantDraft, setAssistantDraft] = useState<{ draft: AssistantDraft; branchId: string } | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [checkingLogin, setCheckingLogin] = useState(true);
   const [userRole, setUserRole] = useState("employee");
@@ -248,6 +251,7 @@ function App() {
   }
 
   async function logout() {
+    setAssistantDraft(null);
     await supabase.auth.signOut();
     setIsLoggedIn(false);
     setNotifications([]);
@@ -601,6 +605,19 @@ function App() {
         />
 
         <BranchScopeBanner />
+        <MoodAssistant
+          pages={getVisiblePages(userRole, allowedPages)}
+          onNavigate={(target) => {
+            setAssistantDraft(null);
+            setPage(target);
+            window.scrollTo(0, 0);
+          }}
+          onDraft={(draft, branchId) => {
+            setAssistantDraft({ draft, branchId });
+            setPage("items");
+            window.scrollTo(0, 0);
+          }}
+        />
         <section className="app-page-shell">
         {page === "dashboard" && canOpenPage("dashboard") && <Dashboard />}
         {page === "pos" && canOpenPage("pos") && <POS setPage={setPage} />}
@@ -612,7 +629,7 @@ function App() {
         )}
         {page === "new-order" && canOpenPage("new-order") && <NewOrder />}
         {page === "drafts" && canOpenPage("drafts") && <Drafts setPage={setPage} />}
-        {page === "items" && canOpenPage("items") && <Items />}
+        {page === "items" && canOpenPage("items") && <Items assistantRequest={assistantDraft} onAssistantRequestConsumed={() => setAssistantDraft(null)} />}
         {page === "inventory" && canOpenPage("inventory") && <Inventory />}
                 {page === "purchases" && canOpenPage("purchases") && <Purchases />}
         {page === "treasury" && canOpenPage("treasury") && <Treasury />}

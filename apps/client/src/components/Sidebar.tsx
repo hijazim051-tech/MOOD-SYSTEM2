@@ -61,6 +61,14 @@ const items: MenuItem[] = [
   { key: "settings", label: "⚙️ الإعدادات" },
 ];
 
+export function getVisiblePages(userRole: string, allowedPages: Set<string> | null) {
+  const role = String(userRole || "employee").toLowerCase();
+  return items.filter((item) =>
+    (!item.roles || item.roles.includes(role)) &&
+    (allowedPages === null || !PAGE_PERMISSION_KEYS.has(item.key) || allowedPages.has(item.key))
+  );
+}
+
 export default function Sidebar({
   page,
   setPage,
@@ -69,7 +77,6 @@ export default function Sidebar({
   mobileOpen = false,
   onCloseMobile,
 }: SidebarProps) {
-  const normalizedRole = String(userRole || "employee").toLowerCase();
   const { selectedBranch, effectiveBranchId, canViewAllBranches } = useBranch();
 
   const displayName = effectiveBranchId
@@ -142,8 +149,7 @@ export default function Sidebar({
 
         <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
           <ul className="space-y-2 text-base lg:text-lg">
-            {items
-              .filter((item) => (!item.roles || item.roles.includes(normalizedRole)) && (allowedPages === null || !PAGE_PERMISSION_KEYS.has(item.key) || allowedPages.has(item.key)))
+            {getVisiblePages(userRole, allowedPages)
               .map((item) => {
                 const active = page === item.key;
 
