@@ -79,6 +79,7 @@ function App() {
   const [userRole, setUserRole] = useState("employee");
   const [userBranchId, setUserBranchId] = useState<string | null>(null);
   const [canViewAllBranches, setCanViewAllBranches] = useState(false);
+  const [pageAccessError, setPageAccessError] = useState(false);
   const [allowedPages, setAllowedPages] = useState<Set<string> | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationPreferences, setNotificationPreferences] = useState<Map<string, UserNotificationPreference>>(new Map());
@@ -183,6 +184,8 @@ function App() {
   }, []);
 
   async function checkUser() {
+    setCheckingLogin(true);
+    setPageAccessError(false);
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -224,6 +227,7 @@ function App() {
         } catch (error) {
           console.warn("تعذر تحميل صلاحيات الصفحات:", error);
           setAllowedPages(new Set());
+          setPageAccessError(true);
         }
 
         console.log("Role from Supabase:", role);
@@ -552,6 +556,18 @@ function App() {
 
   if (!isLoggedIn) {
     return <Login onLogin={checkUser} />;
+  }
+
+  if (pageAccessError) {
+    return (
+      <div dir="rtl" className="flex min-h-screen flex-col items-center justify-center gap-4 p-4">
+        <p role="alert">تعذر تحميل صلاحياتك. حاول مرة أخرى.</p>
+        <button type="button" className="rounded bg-emerald-700 px-4 py-2 text-white" onClick={checkUser}>
+          إعادة المحاولة
+        </button>
+        <button type="button" onClick={logout}>تسجيل الخروج</button>
+      </div>
+    );
   }
 
   const canOpenPage = (pageKey: string) =>

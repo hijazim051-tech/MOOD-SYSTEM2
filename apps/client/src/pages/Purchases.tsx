@@ -92,6 +92,11 @@ export default function Purchases() {
   const [otherCosts, setOtherCosts] = useState("");
   const [invoiceNotes, setInvoiceNotes] = useState("");
 
+  const [consumableCategory, setConsumableCategory] = useState("الورد الصناعي");
+  const [consumableDescription, setConsumableDescription] = useState("");
+  const [consumableQuantity, setConsumableQuantity] = useState("1");
+  const [consumableUnitCost, setConsumableUnitCost] = useState("");
+  const [consumableSaving, setConsumableSaving] = useState(false);
   const [items, setItems] = useState<DraftItem[]>([]);
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [draftReady, setDraftReady] = useState(false);
@@ -634,6 +639,45 @@ export default function Purchases() {
     }
   }
 
+  async function saveConsumablePurchase() {
+    if (!effectiveBranchId) return alert("اختار فرع محدد");
+    if (!selectedSupplier) return alert("اختار المورد أولاً من بيانات الفاتورة");
+    const quantity = Number(consumableQuantity);
+    const unitCost = Number(consumableUnitCost);
+    if (!consumableDescription.trim()) return alert("اكتب وصف المواد المشتراة");
+    if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitCost) || unitCost <= 0)
+      return alert("اكتب كمية وسعر شراء صحيحين");
+    if (editingInvoiceId) return alert("اكمل تعديل الفاتورة الحالية أو افتح فاتورة جديدة أولاً");
+    setConsumableSaving(true);
+    try {
+      const { error } = await supabase.rpc("save_consumable_purchase_invoice", {
+        p_branch_id: effectiveBranchId,
+        p_supplier_id: selectedSupplier.id,
+        p_supplier_name: selectedSupplier.name,
+        p_invoice_no: invoiceNo.trim(),
+        p_invoice_date: invoiceDate,
+        p_category: consumableCategory,
+        p_description: consumableDescription.trim(),
+        p_quantity: quantity,
+        p_unit_cost: unitCost,
+        p_payment_method: paymentMethod,
+        p_paid_amount: purchaseMode === "credit" ? 0 : purchaseMode === "cash" ? quantity * unitCost : Number(paidAmount || 0),
+        p_notes: invoiceNotes.trim(),
+      });
+      if (error) throw error;
+      setConsumableDescription("");
+      setConsumableQuantity("1");
+      setConsumableUnitCost("");
+      reset();
+      await load();
+      alert("تم تسجيل مشتريات مواد التغليف بدون إضافة مخزون أو خصم بالقطعة ✅");
+    } catch (error) {
+      alert(msg(error));
+    } finally {
+      setConsumableSaving(false);
+    }
+  }
+
   async function save() {
     if (!effectiveBranchId) return alert("اختر فرع محدد");
     if (!selectedSupplier) return alert("اختر المورد");
@@ -712,6 +756,13 @@ export default function Purchases() {
 
   async function editInvoice(invoice: Invoice) {
     try {
+      const { data: kinds, error: kindError } = await supabase.from("purchase_invoice_items")
+        .select("item_kind").eq("purchase_invoice_id", invoice.id);
+      if (kindError) throw kindError;
+      if ((kinds || []).some((row: any) => row.item_kind === "consumable")) {
+        alert("هذه فاتورة مواد تغليف. تعديلها غير متاح من شاشة المنتجات حتى لا تتأثر الحسابات؛ يُرجى مراجعة المسؤول.");
+        return;
+      }
       const { data, error } = await supabase
         .from("purchase_invoice_items")
         .select(
@@ -844,8 +895,8 @@ export default function Purchases() {
       )}
 
       <div className="rounded-xl bg-blue-50 p-4 text-sm font-bold text-blue-900">
-        الورد الصناعي والتغليف المستهلك للبوكسات يُسجل كمصروف
-        تشغيلي، وليس مخزونًا تفصيليًا. البوكس نفسه يبقى في المخزون
+        الورد الصناعي والنسترو ولوازم التغليف تُسجل في فواتير مشتريات مستقلة
+        دون مخزون تفصيلي أو خصم بالقطعة. البوكس نفسه يبقى في المخزون
         بسعر شراء وسعر بيع نهائي شامل الورد والتغليف بالتقدير.
       </div>
 
@@ -1353,6 +1404,37 @@ export default function Purchases() {
             فاتورة جديدة
           </button>
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-violet-200 bg-white p-5 shadow">
+        <h2 className="text-xl font-black">🌸 مشتريات الورد الصناعي والنسترو ولوازم التغليف</h2>
+        <p className="mt-2 text-sm text-gray-600">
+          تسجل فاتورة شراء مستقلة من المورد المختار بالأعلى. هذه المواد لا تدخل مخزون القطع
+          ولا تُخصم تلقائيًا عند تجهيز البوكسات. المبلغ المدفوع يظهر في الحسابات المالية.
+        </p>
+        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <Field label="فئة المواد">
+            <select className={input} value={consumableCategory} onChange={(e) => setConsumableCategory(e.target.value)}>
+              <option value="الورد الصناعي">الورد الصناعي</option>
+              <option value="النسترو">النسترو</option>
+              <option value="لوازم التغليف">لوازم التغليف</option>
+            </select>
+          </Field>
+          <Field label="الوصف">
+            <input className={input} value={consumableDescription} onChange={(e) => setConsumableDescription(e.target.value)} placeholder="مثلاً: ورد صناعي وردي" />
+          </Field>
+          <Field label="الكمية">
+            <input className={input} type="number" min="0.01" step="any" value={consumableQuantity} onChange={(e) => setConsumableQuantity(e.target.value)} />
+          </Field>
+          <Field label="سعر شراء الوحدة (د.ل)">
+            <input className={input} type="number" min="0.01" step="any" value={consumableUnitCost} onChange={(e) => setConsumableUnitCost(e.target.value)} />
+          </Field>
+        </div>
+        <p className="mt-3 font-black">الإجمالي: {money(Number(consumableQuantity || 0) * Number(consumableUnitCost || 0))} د.ل</p>
+        <p className="mt-1 text-xs text-gray-500">تستخدم المورد والتاريخ ورقم الفاتورة وطريقة السداد والملاحظات من أعلى الصفحة. في الدفع المختلط، خانة المدفوع بالأعلى هي المبلغ المدفوع لهذه الفاتورة.</p>
+        <button type="button" disabled={consumableSaving || Boolean(editingInvoiceId)} onClick={() => void saveConsumablePurchase()} className="mt-4 rounded-xl bg-violet-700 px-6 py-3 font-black text-white disabled:opacity-50">
+          {consumableSaving ? "جاري الحفظ..." : "حفظ فاتورة مواد التغليف بدون مخزون"}
+        </button>
       </section>
 
       <section className="rounded-2xl bg-white p-5 shadow">
