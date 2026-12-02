@@ -26,6 +26,8 @@ type DashboardOrder = {
   delivery_date: string | null;
   delivery_time: string | null;
   branch_id: string | null;
+  order_items?: { item_name: string | null; title: string | null; quantity: number | null }[];
+  order_custom_items?: { title: string | null }[];
 };
 
 type DashboardProduct = {
@@ -186,7 +188,9 @@ export default function Dashboard() {
             created_at,
             delivery_date,
             delivery_time,
-            branch_id
+            branch_id,
+            order_items(item_name,title,quantity),
+            order_custom_items(title)
           `)
           .order("created_at", { ascending: false }),
 
@@ -698,6 +702,10 @@ export default function Dashboard() {
         color: branch.primaryColor,
         orders: branchOrders.length,
         sales,
+        revenue: branchOrders.reduce((sum, order) => sum + Number(
+          order.total ?? (Number(order.products_total || 0) + Number(order.delivery_fee || 0) - Number(order.discount || 0))
+        ), 0),
+        orderRows: branchOrders,
         netProfit,
         expenses: expenseTotal,
         waste: wasteTotal,
@@ -707,6 +715,39 @@ export default function Dashboard() {
       };
     });
   }, [branches, allOrders, allExpenses, allWaste, comparisonStartDate]);
+
+  const combinedComparison = useMemo(() => {
+    const totals = { sales: 0, revenue: 0, netProfit: 0, collected: 0, orders: 0 };
+    const quantities = new Map<string, { name: string; quantity: number }>();
+    for (const branch of branchComparison) {
+      totals.sales += branch.sales;
+      totals.revenue += branch.revenue;
+      totals.netProfit += branch.netProfit;
+      totals.collected += branch.collected;
+      totals.orders += branch.orders;
+
+      for (const order of branch.orderRows) {
+        if (["reserved", "returned"].includes(normalizeStatus(order.status || ""))) continue;
+        const lines = order.order_items?.length
+          ? order.order_items.map((item) => ({ name: item.title || item.item_name, quantity: item.quantity ?? 1 }))
+          : (order.order_custom_items || []).map((item) => ({ name: item.title, quantity: 1 }));
+        for (const line of lines) {
+          const name = line.name?.trim().replace(/\s+/g, " ");
+          const quantity = Number(line.quantity);
+          if (!name || !Number.isFinite(quantity) || quantity <= 0) continue;
+          const key = name.toLowerCase();
+          const existing = quantities.get(key);
+          if (existing) existing.quantity += quantity;
+          else quantities.set(key, { name, quantity });
+        }
+      }
+    }
+
+    const bestSellers = [...quantities.values()]
+      .sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name, "ar"))
+      .slice(0, 3);
+    return { ...totals, bestSellers };
+  }, [branchComparison]);
 
   const comparisonLeader = useMemo(
     () => [...branchComparison].sort((a, b) => b.sales - a.sales)[0] || null,
@@ -858,6 +899,31 @@ export default function Dashboard() {
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="mt-6 rounded-3xl border border-emerald-100 bg-emerald-50/60 p-4 md:p-5">
+            <h3 className="text-xl font-black text-gray-900">إجمالي الفروع</h3>
+            <p className="mt-1 text-sm text-gray-600">نفس الفترة المحددة في المقارنة</p>
+            <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-emerald-100 bg-emerald-100 sm:grid-cols-3 xl:grid-cols-5">
+              <ComparisonStat label="مبيعات المنتجات" value={money(combinedComparison.sales)} />
+              <ComparisonStat label="إيراد الطلبات بعد الخصم والتوصيل" value={money(combinedComparison.revenue)} />
+              <ComparisonStat label="صافي الربح" value={money(combinedComparison.netProfit)} positive={combinedComparison.netProfit >= 0} />
+              <ComparisonStat label="المبلغ المحصّل" value={money(combinedComparison.collected)} />
+              <ComparisonStat label="عدد الطلبات" value={combinedComparison.orders} />
+            </div>
+            <h4 className="mb-2 mt-5 font-black text-gray-900">الأكثر مبيعًا حسب الكمية</h4>
+            {combinedComparison.bestSellers.length ? (
+              <ol className="grid gap-2 md:grid-cols-3">
+                {combinedComparison.bestSellers.map(({ name, quantity }) => (
+                  <li key={name} className="flex items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-white px-3 py-2">
+                    <span className="break-words font-semibold text-gray-800">{name}</span>
+                    <span className="shrink-0 rounded-lg bg-emerald-50 px-2 py-1 font-bold text-emerald-800">{quantity}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-sm text-gray-600">ما فيش بنود مبيعات مسجّلة في الفترة.</p>
+            )}
           </div>
         </section>
       )}
