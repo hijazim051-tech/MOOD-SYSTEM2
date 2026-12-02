@@ -176,7 +176,6 @@ export default function BoxBuilder({
     return materials
       .filter((material) => !isBoxMaterial(material))
       .filter((material) => !isArtificialFlowerMaterial(material))
-      .filter((material) => Number(material.stock || 0) > 0)
       .filter((material) => {
         if (!q) return true;
         return [
@@ -261,11 +260,6 @@ export default function BoxBuilder({
     );
 
     const nextQty = Number(existing?.quantity || 0) + quantity;
-    if (nextQty > Number(material.stock || 0)) {
-      return alert(
-        `المتوفر من ${getMaterialDisplayName(material)} هو ${material.stock}`
-      );
-    }
 
     if (existing) {
       onChange({

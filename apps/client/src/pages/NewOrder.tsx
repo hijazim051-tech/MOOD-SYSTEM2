@@ -88,10 +88,12 @@ type SavedOrderResult = {
   orderNumber?: string;
   order_number?: string;
   id?: string | number;
+  status?: string;
 };
 
 type SuccessData = {
   orderNumber: string;
+  waitingForStock: boolean;
   customer: CustomerInfoData;
   payment: PaymentData;
   items: ExtendedBuilderItem[];
@@ -111,8 +113,6 @@ export default function NewOrder() {
     useState<CustomerInfoData>({ ...emptyCustomer });
   const [payment, setPayment] =
     useState<PaymentData>({ ...emptyPayment });
-  const [orderTiming, setOrderTiming] =
-    useState<"today" | "future">("today");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [draftSaved, setDraftSaved] = useState(false);
@@ -171,7 +171,6 @@ export default function NewOrder() {
           entries,
           customer,
           payment,
-          orderTiming,
           currentStep,
           savedAt,
         })
@@ -186,7 +185,6 @@ export default function NewOrder() {
     entries,
     customer,
     payment,
-    orderTiming,
     currentStep,
     hasUnsavedChanges,
     saving,
@@ -264,7 +262,6 @@ export default function NewOrder() {
         entries?: NewOrderEntry[];
         customer?: CustomerInfoData;
         payment?: PaymentData;
-        orderTiming?: "today" | "future";
         currentStep?: number;
       };
 
@@ -298,7 +295,6 @@ export default function NewOrder() {
       setEntries(restoredEntries);
       setCustomer(draft.customer || { ...emptyCustomer });
       setPayment(draft.payment || { ...emptyPayment });
-      setOrderTiming(draft.orderTiming === "future" ? "future" : "today");
       setCurrentStep(Number(draft.currentStep || 1));
       setOpenEntryId(restoredEntries[0]?.data.tempId || null);
       setDraftSaved(true);
@@ -314,8 +310,7 @@ export default function NewOrder() {
         entries,
         customer,
         payment,
-        orderTiming,
-        currentStep,
+            currentStep,
         savedAt: new Date().toISOString(),
       })
     );
@@ -380,7 +375,6 @@ export default function NewOrder() {
     setOpenEntryId(null);
     setCustomer({ ...emptyCustomer });
     setPayment({ ...emptyPayment });
-    setOrderTiming("today");
     clearSavedDraft();
   }
 
@@ -475,6 +469,25 @@ export default function NewOrder() {
     Boolean(customer.customerName.trim()) &&
     Boolean(customer.customerPhone.trim());
   const itemsComplete = entries.length > 0;
+  const shortages = useMemo(() => {
+    const required = new Map<number, { name: string; amount: number }>();
+    for (const item of convertEntriesToBuilderItems(entries)) {
+      for (const component of item.components) {
+        if (component.isExternal || !component.productDetailId) continue;
+        const previous = required.get(component.productDetailId);
+        required.set(component.productDetailId, {
+          name: component.componentName,
+          amount: (previous?.amount ?? 0) + Number(component.quantity || 0),
+        });
+      }
+    }
+    const stock = new Map(materials.map((material) => [material.id, Math.max(Number(material.stock || 0), 0)]));
+    return [...required].flatMap(([id, item]) => {
+      const available = stock.get(id) ?? 0;
+      return item.amount > available ? [{ ...item, id, missing: item.amount - available }] : [];
+    });
+  }, [entries, materials]);
+
   function validateOrder() {
     const errors: string[] = [];
 
@@ -546,7 +559,7 @@ export default function NewOrder() {
           errors.push(`المنتج الفردي رقم ${number}: الكمية غير صحيحة`);
         }
 
-        if (Number(product.quantity || 0) > Number(product.stock || 0)) {
+        if (editingOrderId && Number(product.quantity || 0) > Number(product.stock || 0)) {
           errors.push(
             `المنتج الفردي رقم ${number}: الكمية أكبر من المخزون المتوفر`
           );
@@ -585,23 +598,6 @@ export default function NewOrder() {
       return;
     }
 
-    const todayKey = new Date().toISOString().slice(0, 10);
-
-    if (orderTiming === "future") {
-      if (!customer.deliveryDate) {
-        alert("حدد تاريخ تنفيذ الحجز المستقبلي");
-        setCurrentStep(1);
-        setCustomerExpanded(true);
-        return;
-      }
-      if (customer.deliveryDate <= todayKey) {
-        alert("تاريخ الحجز المستقبلي يجب أن يكون بعد تاريخ اليوم");
-        setCurrentStep(1);
-        setCustomerExpanded(true);
-        return;
-      }
-    }
-
     if (
       totalPaid > finalTotal &&
       !confirm("إجمالي المدفوع أكبر من قيمة الطلب. هل تريد المتابعة؟")
@@ -611,10 +607,9 @@ export default function NewOrder() {
 
     // الدفع الجزئي مسموح: يُحفظ الفرق تلقائيًا كمبلغ متبقٍ على الطلب.
 
-    const saveMessage =
-      orderTiming === "future"
-        ? `حفظ كحجز مستقبلي بتاريخ ${customer.deliveryDate}؟\n\nلن يتم خصم المخزون الآن. سيتم حفظ العربون/المدفوع، وبعد توفر البضاعة يتم تخصيص المخزون.`
-        : "هل تريد حفظ الطلب؟ سيتم خصم المواد المباشرة من مخزون الفرع.";
+    const saveMessage = shortages.length
+      ? `تبي تحفظ الحجز رغم النواقص؟\n\n${shortages.map((item) => `${item.name}: ناقص ${item.missing}`).join("\n")}`
+      : "تبي تحفظ الحجز وتخصم مواده من المخزون؟";
 
     if (!confirm(saveMessage)) return;
 
@@ -635,7 +630,7 @@ export default function NewOrder() {
             payment,
             items,
             branchId: effectiveBranchId,
-            deferInventory: orderTiming === "future",
+            allowStockShortage: true,
           })) as SavedOrderResult | undefined;
 
       const orderNumber =
@@ -649,6 +644,7 @@ export default function NewOrder() {
         orderNumber: wasEditing
           ? `${orderNumber} — تم التعديل`
           : orderNumber,
+        waitingForStock: result?.status === "reserved",
         customer: { ...customer },
         payment: { ...payment },
         items,
@@ -867,15 +863,6 @@ export default function NewOrder() {
 
         {customerExpanded && (
           <div className="border-t border-gray-100 p-3 sm:p-5">
-            <div className="mb-5 rounded-2xl border border-gray-200 bg-gray-50 p-4">
-              <p className="mb-3 font-black text-gray-900">نوع الطلب</p>
-              <div className="grid grid-cols-2 gap-3">
-                <button type="button" onClick={() => setOrderTiming("today")} className={`rounded-xl border-2 p-3 font-black ${orderTiming === "today" ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-gray-200 bg-white text-gray-600"}`}>🛍️ طلب عادي</button>
-                <button type="button" onClick={() => setOrderTiming("future")} className={`rounded-xl border-2 p-3 font-black ${orderTiming === "future" ? "border-amber-500 bg-amber-50 text-amber-900" : "border-gray-200 bg-white text-gray-600"}`}>📅 حجز مستقبلي</button>
-              </div>
-              {orderTiming === "future" && <p className="mt-3 rounded-xl bg-amber-100 p-3 text-sm font-bold text-amber-900">لن يتم خصم المخزون عند الحفظ. لازم تحدد تاريخ تنفيذ بعد اليوم.</p>}
-            </div>
-
             <CustomerInfo
               value={customer}
               onChange={(value) => {
@@ -1206,6 +1193,14 @@ export default function NewOrder() {
         );
       })()}
 
+      {!editingOrderId && shortages.length > 0 && (
+        <section role="status" className="my-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950">
+          <h3 className="font-bold">الحجز فيه نواقص وتقدر تحفظه</h3>
+          <ul className="mt-2 list-inside list-disc">{shortages.map((item) => (
+            <li key={item.id}>{item.name} · الناقص {item.missing}</li>
+          ))}</ul>
+        </section>
+      )}
       <aside className="fixed left-6 top-24 z-30 hidden w-[330px] xl:block">
         <LiveOrderSummary
           entries={entries}
@@ -1289,6 +1284,7 @@ export default function NewOrder() {
       {successData && (
         <SuccessDialog
           orderNumber={successData.orderNumber}
+          waitingForStock={successData.waitingForStock}
           onPrint={() => printOrderInvoices(successData)}
           onWhatsApp={() =>
             openInvoiceWhatsApp({
@@ -1552,10 +1548,7 @@ function SingleProductEditor({
       stock: Number(material.stock || 0),
       unitCost: Number(getMaterialCost(material) || 0),
       unitPrice: Number(material.sellPrice || 0),
-      quantity: Math.min(
-        Math.max(Number(product.quantity || 1), 1),
-        Number(material.stock || 0)
-      ),
+      quantity: Math.max(Number(product.quantity || 1), 1),
     });
   }
 
@@ -1615,7 +1608,6 @@ function SingleProductEditor({
             <input
               type="number"
               min="1"
-              max={Math.max(Number(product.stock || 0), 1)}
               value={product.quantity}
               onChange={(event) =>
                 onChange({
@@ -1800,11 +1792,13 @@ function ReadyProductDialog({
 
 function SuccessDialog({
   orderNumber,
+  waitingForStock,
   onPrint,
   onWhatsApp,
   onNewOrder,
 }: {
   orderNumber: string;
+  waitingForStock: boolean;
   onPrint: () => void;
   onWhatsApp: () => void;
   onNewOrder: () => void;
@@ -1824,7 +1818,9 @@ function SuccessDialog({
         </h2>
 
         <p className="mt-2 text-gray-500">
-          تم حفظ الطلب، ويمكنك الآن طباعة الفاتورتين أو إرسال ملخص الفاتورة للزبون عبر واتساب.
+          {waitingForStock
+            ? "تم حفظ الحجز. تابع المواد الباقية في الطلبات ← نواقص الحجوزات."
+            : "تم حفظ الطلب، ويمكنك الآن طباعة الفاتورتين أو إرسال ملخص الفاتورة للزبون عبر واتساب."}
         </p>
 
         <div className="mt-5 rounded-2xl bg-gray-50 p-5">

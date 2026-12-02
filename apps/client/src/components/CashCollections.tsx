@@ -62,13 +62,17 @@ export default function CashCollections({ refreshedAt, onRecorded }: {
       setFeedback("اكتب مبلغًا أكبر من صفر.");
       return;
     }
+    if (pending.action === "withdraw" && value <= Math.max(pending.branch.cash, 0)) {
+      setFeedback("المبلغ متوفر بالكامل. استعمل سحب الكاش.");
+      return;
+    }
     setSaving(true);
     setFeedback("");
     try {
       const { data, error } = await supabase.rpc("record_branch_cash_movement", {
         p_request_id: pending.requestId,
         p_branch_id: pending.branch.id,
-        p_action: pending.action,
+        p_action: pending.action === "withdraw" ? "withdraw_deficit" : "receive",
         p_amount: value,
         p_note: reason.trim(),
       });
@@ -107,9 +111,9 @@ export default function CashCollections({ refreshedAt, onRecorded }: {
             <p className={`my-2 text-2xl font-black ${branch.cash < 0 ? "text-red-700" : "text-emerald-800"}`}>{money(branch.cash)}</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={saving || branch.cash <= 0} onClick={() => open(branch, "receive")}
-                className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">استلمت الكاش</button>
+                className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">سحب الكاش</button>
               <button type="button" disabled={saving} onClick={() => open(branch, "withdraw")}
-                className="rounded-lg border px-3 py-2 text-sm font-bold disabled:opacity-50">سحب كاش</button>
+                className="rounded-lg border px-3 py-2 text-sm font-bold disabled:opacity-50">سحب بعجز</button>
             </div>
           </div>
         ))}
@@ -121,7 +125,7 @@ export default function CashCollections({ refreshedAt, onRecorded }: {
 
       {pending && (
         <form onSubmit={record} className="mt-4 space-y-3 rounded-2xl border bg-gray-50 p-4">
-          <h4 className="font-bold">{pending.action === "receive" ? "استلام كاش الإدارة" : "سحب كاش"} · {pending.branch.name}</h4>
+          <h4 className="font-bold">{pending.action === "receive" ? "سحب الكاش للإدارة" : "سحب بعجز"} · {pending.branch.name}</h4>
           {pending.action === "receive" ? (
             <p>ينتقل {money(pending.branch.cash)} إلى كاش الإدارة ويصير كاش المحل صفر.</p>
           ) : (
@@ -149,13 +153,24 @@ export default function CashCollections({ refreshedAt, onRecorded }: {
       )}
       {feedback && <p role="status" className="mt-3 rounded-xl bg-gray-100 p-3 font-semibold">{feedback}</p>}
 
+      <section className="mt-4 rounded-xl border border-red-100 bg-red-50/50 p-3">
+        <h4 className="font-bold">قائمة العجز الحالي</h4>
+        {summary.branches.some((branch) => branch.cash < 0) ? (
+          <ul className="mt-2 space-y-1">{summary.branches.filter((branch) => branch.cash < 0).map((branch) => (
+            <li key={branch.id} className="flex justify-between gap-2 text-red-800">
+              <span>{branch.name}</span><strong>{money(-branch.cash)}</strong>
+            </li>
+          ))}</ul>
+        ) : <p className="mt-1 text-sm text-gray-600">ما فيش عجز حالي في الفروع.</p>}
+      </section>
+
       {summary.history.length > 0 && (
         <details className="mt-4 rounded-xl border p-3">
           <summary className="cursor-pointer font-bold">آخر 20 حركة كاش</summary>
           <ul className="mt-2 divide-y">
             {summary.history.map((row) => (
               <li key={row.id} className="py-2 text-sm">
-                <span className="font-bold">{row.branch_name} · {row.action === "receive" ? "استلام" : row.deficit > 0 ? "سحب بعجز" : "سحب"} · {money(row.amount)}</span>
+                <span className="font-bold">{row.branch_name} · {row.action === "receive" ? "سحب الكاش للإدارة" : row.deficit > 0 ? "سحب بعجز" : "سحب"} · {money(row.amount)}</span>
                 {row.deficit > 0 && <span className="ms-2 text-red-800">العجز {money(row.deficit)}</span>}
                 <p className="text-gray-600">{new Date(row.occurred_at).toLocaleString("ar-LY")} · الرصيد بعد الحركة {money(row.balance_after)}</p>
                 {row.action === "withdraw" && <p className="break-words">{row.note}</p>}

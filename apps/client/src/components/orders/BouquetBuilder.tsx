@@ -177,7 +177,6 @@ export default function BouquetBuilder({
     () =>
       materials
         .filter(isWrappingMaterial)
-        .filter((material) => Number(material.stock || 0) > 0)
         .sort((a, b) =>
           getMaterialDisplayName(a).localeCompare(
             getMaterialDisplayName(b),
@@ -296,13 +295,7 @@ export default function BouquetBuilder({
     const existing = bouquet.flowers.find(
       (line) => line.materialId === material.id
     );
-    const currentQuantity = existing?.quantity || 0;
 
-    if (currentQuantity + quantity > material.stock) {
-      return alert(
-        `المتوفر من ${getMaterialDisplayName(material)} هو ${material.stock} فقط`
-      );
-    }
 
     onChange({
       ...bouquet,

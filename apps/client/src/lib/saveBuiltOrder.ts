@@ -37,8 +37,9 @@ export async function saveBuiltOrder(input: {
   items: ExtendedBuilderItem[];
   branchId?: string | null;
   deferInventory?: boolean;
+  allowStockShortage?: boolean;
 }) {
-  const { customer, payment, items, branchId, deferInventory = false } = input;
+  const { customer, payment, items, branchId, deferInventory = false, allowStockShortage = false } = input;
 
   if (!branchId) throw new Error("لا يمكن حفظ الطلب بدون تحديد الفرع");
   if (!items.length) throw new Error("يجب إضافة بند واحد على الأقل");
@@ -150,6 +151,7 @@ export async function saveBuiltOrder(input: {
     inventory_allocated: !isFutureOrder,
     inventory_allocated_at: isFutureOrder ? null : new Date().toISOString(),
     branch_id: branchId,
+    allow_stock_shortage: allowStockShortage,
   };
 
   const lines = items.map((item) => {

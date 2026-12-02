@@ -278,6 +278,9 @@ export async function updateBuiltOrder(input: {
    * كما لا نلمس بيانات المندوب أو تسويته.
    */
   const preservedStatus = normalizeOrderStatus(existingOrder.status);
+  if (String(existingOrder.status || "").toLowerCase() === "reserved") {
+    throw new Error("الحجز بانتظار المخزون. خصّص المخزون قبل تعديل بنوده.");
+  }
 
   /*
    * نقرأ حالة التغليف القديمة ومكوناتها قبل الحذف.

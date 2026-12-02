@@ -1,3 +1,4 @@
+import ReservationShortages from "../components/orders/ReservationShortages";
 import { useEffect, useMemo, useState } from "react";
 import PrintDialog from "../components/printing/PrintDialog";
 import OrderReturnDialog from "../components/OrderReturnDialog";
@@ -111,6 +112,7 @@ const statusOptions = [
 
 const statusTabs = [
   { value: "all", label: "كل الطلبات" },
+  { value: "reserved", label: "بانتظار المخزون" },
   { value: "packaging", label: "قيد التغليف" },
   { value: "ready", label: "جاهزة" },
   { value: "out_for_delivery", label: "خرجت للتوصيل" },
@@ -128,6 +130,7 @@ export default function Orders({
   userRole = "employee",
 }: Props) {
   const { effectiveBranchId, selectedBranch } = useBranch();
+  const [showShortages, setShowShortages] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [savedDrivers, setSavedDrivers] = useState<Array<{ name: string; phone: string }>>([]);
   const [loading, setLoading] = useState(true);
@@ -855,6 +858,13 @@ export default function Orders({
     }
   }
 
+  if (showShortages) {
+    return <ReservationShortages branchId={effectiveBranchId} onBack={() => {
+      setShowShortages(false);
+      void loadOrders();
+    }} />;
+  }
+
   if (loading) {
     return (
       <div className="p-8 text-2xl font-bold text-gray-700">
@@ -873,6 +883,10 @@ export default function Orders({
           </p>
         </div>
 
+        <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setShowShortages(true)} className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-3 font-bold text-amber-900">
+          نواقص الحجوزات
+        </button>
         <button
           type="button"
           onClick={() => void loadOrders()}
@@ -880,6 +894,7 @@ export default function Orders({
         >
           تحديث الطلبات
         </button>
+        </div>
       </header>
 
       <section className="grid grid-cols-2 gap-4 xl:grid-cols-5">
@@ -1575,8 +1590,8 @@ function OrderDetailsDialog({
 
       {order.status === "reserved" && (
         <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900">
-          <p className="font-bold">📅 طلب مستقبلي — المخزون غير مخصص بعد</p>
-          <p className="mt-1 text-sm">العربون محفوظ عادي، والورد لن يُخصم إلا عند الضغط على تخصيص المخزون.</p>
+          <p className="font-bold">حجز بانتظار تخصيص المخزون</p>
+          <p className="mt-1 text-sm">العربون محفوظ. المواد المتوفرة تُخصّص للحجوزات الجديدة تلقائيًا.</p>
         </div>
       )}
 
@@ -1587,7 +1602,7 @@ function OrderDetailsDialog({
         {order.status === "ready" && <button type="button" disabled={busy} onClick={onCustomerCollection} className="rounded-xl bg-green-700 px-5 py-3 font-semibold text-white disabled:opacity-50">استلمه العميل</button>}
         {order.status === "ready" && <button type="button" disabled={busy} onClick={onDriverHandover} className="rounded-xl bg-blue-700 px-5 py-3 font-semibold text-white disabled:opacity-50">استلمه المندوب</button>}
         {order.status === "out_for_delivery" && <button type="button" disabled={busy} onClick={onDriverDelivered} className="rounded-xl bg-emerald-700 px-5 py-3 font-semibold text-white disabled:opacity-50">المندوب سلّم الطلب</button>}
-        {!order.isLocked && !["cancelled","out_for_delivery","delivered"].includes(order.status) && <button type="button" onClick={onEdit} className="rounded-xl bg-orange-100 px-5 py-3 font-semibold text-orange-700">تعديل كامل</button>}
+        {!order.isLocked && !["cancelled","out_for_delivery","delivered","reserved"].includes(order.status) && <button type="button" onClick={onEdit} className="rounded-xl bg-orange-100 px-5 py-3 font-semibold text-orange-700">تعديل كامل</button>}
         {(order.status === "delivered" || order.status === "partially_returned") && <button type="button" onClick={onReturn} className="rounded-xl bg-orange-700 px-5 py-3 font-semibold text-white">إرجاع الطلب</button>}
         <button type="button" onClick={onWhatsApp} className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white">إرسال الفاتورة واتساب</button>
         <button type="button" onClick={onPrint} className="rounded-xl bg-gray-900 px-5 py-3 font-semibold text-white">الطباعة</button>

@@ -142,7 +142,7 @@ function App() {
       window.clearInterval(interval);
       window.removeEventListener("mood:branch-changed", handleBranchChange);
     };
-  }, [isLoggedIn, userRole, userBranchId]);
+  }, [isLoggedIn, userRole, userBranchId, canViewAllBranches]);
 
   useEffect(() => {
     if (!notificationsInitializedRef.current) {
@@ -263,14 +263,22 @@ function App() {
 
     try {
       const now = new Date();
+      const dateFormat = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Tripoli", year: "numeric", month: "2-digit", day: "2-digit",
+      });
+      const today = dateFormat.format(now);
+      const tomorrow = dateFormat.format(new Date(now.getTime() + 86_400_000));
       const notificationsList: AppNotification[] = [];
       const storedBranchSelection = localStorage.getItem(`mood:selected-branch:${userRole}`);
-      const notificationBranchId = userBranchId || (storedBranchSelection && storedBranchSelection !== "all" ? storedBranchSelection : null);
+      const notificationBranchId = canViewAllBranches
+        ? (storedBranchSelection && storedBranchSelection !== "all" ? storedBranchSelection : null)
+        : userBranchId;
 
       const [
         ordersResult,
         stockResult,
         readyProductsResult,
+        reservationReminders,
       ] = await Promise.all([
         (() => {
           let query = supabase
@@ -342,6 +350,16 @@ function App() {
           if (notificationBranchId) query = query.eq("branch_id", notificationBranchId);
           return query;
         })(),
+
+        (() => {
+          let query = supabase.from("orders")
+            .select("id,order_number,customer_name,delivery_date")
+            .in("status", ["reserved", "packaging", "ready", "out_for_delivery"])
+            .in("delivery_date", [today, tomorrow])
+            .order("delivery_date");
+          if (notificationBranchId) query = query.eq("branch_id", notificationBranchId);
+          return query;
+        })(),
       ]);
 
       if (ordersResult.error) throw ordersResult.error;
@@ -356,6 +374,21 @@ function App() {
           "تعذر تحميل تنبيهات الجاهزات:",
           readyProductsResult.error
         );
+      }
+
+      if (reservationReminders.error) {
+        console.warn("تعذر تحميل تذكيرات الحجوزات:", reservationReminders.error);
+      }
+      for (const order of reservationReminders.data || []) {
+        const dueToday = order.delivery_date === today;
+        notificationsList.push({
+          id: `booking-reminder-${order.id}-${order.delivery_date}-${dueToday ? "today" : "tomorrow"}`,
+          title: dueToday ? "موعد الحجز اليوم" : "موعد الحجز بكرة",
+          description: `الطلب #${order.order_number || order.id} · ${order.customer_name || "عميل"} · ${order.delivery_date}`,
+          page: "orders",
+          level: dueToday ? "warning" : "info",
+          createdAt: now.toISOString(),
+        });
       }
 
       for (const order of ordersResult.data || []) {
