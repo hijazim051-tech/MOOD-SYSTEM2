@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import CashCollections from "../components/CashCollections";
 import { loadSettings } from "../lib/settings";
 import { supabase } from "../lib/supabase";
 import { useBranch } from "../context/BranchContext";
@@ -944,6 +945,7 @@ export default function Dashboard() {
           <MetricCard icon="📉" title="ديون علينا" value={money(externalPayable)} tone="red" />
         </div>
         <p className="mt-3 text-xs text-gray-500">اضغط «تعديل» على الكاش أو المصرف أو الرصيد واكتب القيمة الصحيحة مباشرة. الفرق يُحفظ كتسوية مالية حتى يبقى السجل واضحًا.</p>
+        <CashCollections refreshedAt={lastUpdatedAt} onRecorded={loadDashboard} />
       </section>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
