@@ -33,8 +33,8 @@ import Waste from "./pages/Waste";
 import Expenses from "./pages/Expenses";
 import ActivityLogPage from "./pages/ActivityLog";
 import PackagingEmployee from "./pages/PackagingEmployee";
-import ReadyProducts from "./pages/ReadyProducts";
-import Offers from "./pages/Offers";
+import DisplayOffers from "./pages/DisplayOffers";
+import type { OfferEditor } from "./lib/displayOffers";
 import OfferCreate from "./pages/OfferCreate";
 import PwaControls from "./components/PwaControls";
 import Tasks from "./pages/Tasks";
@@ -76,6 +76,7 @@ type AppNotification = {
 
 function App() {
   const [page, setPage] = useState("dashboard");
+  const [offerEditor, setOfferEditor] = useState<OfferEditor | null>(null);
   const [assistantDraft, setAssistantDraft] = useState<{ draft: AssistantDraft; branchId: string } | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [checkingLogin, setCheckingLogin] = useState(true);
@@ -101,12 +102,13 @@ function App() {
 
   useEffect(() => {
     if (allowedPages === null) return;
+    if (page === "new-order" && offerEditor && allowedPages.has("offers")) return;
     if (!PAGE_PERMISSION_KEYS.has(page) || allowedPages.has(page)) return;
 
     const fallbackPages = ["packaging", "dashboard", "orders", "new-order", "tasks"];
     const fallback = fallbackPages.find((key) => !PAGE_PERMISSION_KEYS.has(key) || allowedPages.has(key));
     if (fallback) setPage(fallback);
-  }, [allowedPages, page]);
+  }, [allowedPages, offerEditor, page]);
 
   useEffect(() => {
     function handleMoodNavigate(event: Event) {
@@ -114,6 +116,7 @@ function App() {
       const nextPage = customEvent.detail?.page;
       if (!nextPage) return;
 
+      setOfferEditor(null);
       setPage(nextPage);
       setMobileMenuOpen(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -251,6 +254,7 @@ function App() {
   }
 
   async function logout() {
+    setOfferEditor(null);
     setAssistantDraft(null);
     await supabase.auth.signOut();
     setIsLoggedIn(false);
@@ -615,7 +619,7 @@ function App() {
     <div className="flex min-h-screen bg-gray-100">
       <Sidebar
         page={page}
-        setPage={setPage}
+        setPage={(target) => { setOfferEditor(null); setPage(target); }}
         userRole={userRole}
         allowedPages={allowedPages}
         mobileOpen={mobileMenuOpen}
@@ -641,6 +645,7 @@ function App() {
         <MoodAssistant
           pages={getVisiblePages(userRole, allowedPages)}
           onNavigate={(target) => {
+            setOfferEditor(null);
             setAssistantDraft(null);
             setPage(target);
             window.scrollTo(0, 0);
@@ -660,7 +665,10 @@ function App() {
             userRole={userRole}
           />
         )}
-        {page === "new-order" && canOpenPage("new-order") && <NewOrder />}
+        {page === "new-order" && (offerEditor ? canOpenPage("offers") : canOpenPage("new-order")) && (
+          <NewOrder key={offerEditor?.offer?.id || (offerEditor ? "new-display-offer" : "new-order")}
+            offerEditor={offerEditor} onOfferDone={() => { setOfferEditor(null); setPage("offers"); }} />
+        )}
         {page === "drafts" && canOpenPage("drafts") && <Drafts setPage={setPage} />}
         {page === "items" && canOpenPage("items") && <Items assistantRequest={assistantDraft} onAssistantRequestConsumed={() => setAssistantDraft(null)} />}
         {page === "inventory" && canOpenPage("inventory") && <Inventory />}
@@ -668,8 +676,10 @@ function App() {
         {page === "treasury" && canOpenPage("treasury") && <Treasury />}
         {page === "suppliers" && canOpenPage("suppliers") && <Suppliers />}
         {page === "packaging" && canOpenPage("packaging") && <PackagingEmployee />}
-        {page === "ready-products" && canOpenPage("ready-products") && <ReadyProducts />}
-        {page === "offers" && canOpenPage("offers") && <Offers />}
+        {page === "ready-products" && canOpenPage("ready-products") && <DisplayOffers manage={false} />}
+        {page === "offers" && canOpenPage("offers") && ["owner", "admin", "manager"].includes(userRole) && (
+          <DisplayOffers manage onEdit={(draft) => { setOfferEditor(draft); setPage("new-order"); window.scrollTo(0, 0); }} />
+        )}
         {page === "offer-create" && canOpenPage("offer-create") && <OfferCreate />}
         {page === "waste" && canOpenPage("waste") && <Waste />}
         {page === "expenses" && canOpenPage("expenses") && <Expenses />}

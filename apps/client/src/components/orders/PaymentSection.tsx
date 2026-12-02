@@ -43,9 +43,10 @@ type Props = {
   value: PaymentData;
   onChange: (value: PaymentData) => void;
   mode?: "all" | "payment" | "delivery";
+  onSkipDelivery?: () => void;
 };
 
-export default function PaymentSection({ value, onChange, mode = "all" }: Props) {
+export default function PaymentSection({ value, onChange, mode = "all", onSkipDelivery }: Props) {
   function update<K extends keyof PaymentData>(
     field: K,
     fieldValue: PaymentData[K]
@@ -290,6 +291,17 @@ export default function PaymentSection({ value, onChange, mode = "all" }: Props)
             </p>
           </div>
 
+          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="يحتاج توصيل؟">
+            <button type="button" aria-pressed={value.deliveryPaymentMethod !== "none"} className="rounded-xl border px-4 py-2 font-bold aria-pressed:bg-emerald-100"
+              onClick={() => { if (value.deliveryPaymentMethod === "none") changeDeliveryMethod("customer_paid"); }}>
+              نعم، يحتاج توصيل
+            </button>
+            <button type="button" aria-pressed={value.deliveryPaymentMethod === "none"} className="rounded-xl border px-4 py-2 font-bold aria-pressed:bg-emerald-100"
+              onClick={() => { changeDeliveryMethod("none"); onSkipDelivery?.(); }}>
+              لا، بدون توصيل
+            </button>
+          </div>
+          {value.deliveryPaymentMethod !== "none" && (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <input
               type="number"
@@ -307,21 +319,8 @@ export default function PaymentSection({ value, onChange, mode = "all" }: Props)
             />
 
             <label className="space-y-2">
-              <span className="block text-sm font-bold text-gray-700">هل يوجد توصيل؟ *</span>
-              <select
-                value={value.deliveryPaymentMethod === "none" ? "no" : "yes"}
-                onChange={(event) => changeDeliveryMethod(event.target.value === "no" ? "none" : "customer_paid")}
-                className="w-full rounded-xl border p-3"
-              >
-                <option value="no">لا، بدون توصيل</option>
-                <option value="yes">نعم، يوجد توصيل</option>
-              </select>
-            </label>
-
-            <label className="space-y-2">
               <span className="block text-sm font-bold text-gray-700">هل قيمة التوصيل خالصة؟ *</span>
               <select
-                disabled={value.deliveryPaymentMethod === "none"}
                 value={value.deliveryPaymentMethod === "bank" ? "paid" : "not_paid"}
                 onChange={(event) => changeDeliveryMethod(event.target.value === "paid" ? "bank" : "customer_paid")}
                 className="w-full rounded-xl border p-3 disabled:bg-gray-100"
@@ -331,18 +330,16 @@ export default function PaymentSection({ value, onChange, mode = "all" }: Props)
               </select>
             </label>
 
-            <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">اسم ورقم المندوب يتم إدخالهما لاحقًا من صفحة الطلبات عند الضغط على «استلمه المندوب».</div>
-
             <input
               value={value.deliveryAddress}
               onChange={(event) =>
                 update("deliveryAddress", event.target.value)
               }
-              disabled={value.deliveryPaymentMethod === "none"}
               className="rounded-xl border p-3 disabled:bg-gray-100"
               placeholder="مكان التوصيل"
             />
           </div>
+          )}
 
           {value.deliveryPaymentMethod !== "none" && (
             <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-700">

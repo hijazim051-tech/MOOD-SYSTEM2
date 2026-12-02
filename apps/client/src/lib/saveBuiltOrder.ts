@@ -31,7 +31,7 @@ type ExtendedBuilderItem = BuilderItem & {
   }>;
 };
 
-export async function saveBuiltOrder(input: {
+export function buildOrderPayload(input: {
   customer: CustomerInfoInput;
   payment: PaymentInput;
   items: ExtendedBuilderItem[];
@@ -275,6 +275,12 @@ export async function saveBuiltOrder(input: {
     };
   });
 
+  return { order, lines };
+}
+
+export async function saveBuiltOrder(input: Parameters<typeof buildOrderPayload>[0]) {
+  const { order, lines } = buildOrderPayload(input);
+
   const { data: orderData, error } = await supabase.rpc("save_built_order", {
     p_order: order,
     p_lines: lines,
@@ -284,7 +290,7 @@ export async function saveBuiltOrder(input: {
 
   void sendSystemPush({
     title: "طلب جديد",
-    message: `تم إنشاء الطلب #${orderData.order_number || orderData.id} للعميل ${customer.customerName}`,
+    message: `تم إنشاء الطلب #${orderData.order_number || orderData.id} للعميل ${input.customer.customerName}`,
     url: "/",
     tag: `new-order-${orderData.id}`,
   });

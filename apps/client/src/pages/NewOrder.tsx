@@ -37,12 +37,13 @@ import {
   type SingleProductDraft,
 } from "../lib/newOrderDrafts";
 
-import { saveBuiltOrder } from "../lib/saveBuiltOrder";
+import { buildOrderPayload, saveBuiltOrder } from "../lib/saveBuiltOrder";
 import { useBranch } from "../context/BranchContext";
 import { openInvoiceWhatsApp, shareInvoicePdfToWhatsApp } from "../lib/whatsapp";
 import { updateBuiltOrder } from "../lib/updateBuiltOrder";
 import { loadOrderForEdit } from "../lib/loadOrderForEdit";
-import { saveReadyProduct } from "../lib/saveReadyProduct";
+import { readOfferPhoto, type OfferEditor } from "../lib/displayOffers";
+import { supabase } from "../lib/supabase";
 
 const DRAFT_STORAGE_KEY = "mood-new-order-draft";
 
@@ -102,12 +103,15 @@ type SuccessData = {
   totalPaid: number;
 };
 
-export default function NewOrder() {
+export default function NewOrder({ offerEditor, onOfferDone }: {
+  offerEditor?: OfferEditor | null;
+  onOfferDone?: () => void;
+}) {
   const { effectiveBranchId } = useBranch();
   const [bouquetSizes, setBouquetSizes] = useState<BouquetSize[]>([]);
   const [boxVariants, setBoxVariants] = useState<BoxVariant[]>([]);
   const [materials, setMaterials] = useState<OrderMaterial[]>([]);
-  const [entries, setEntries] = useState<NewOrderEntry[]>([]);
+  const [entries, setEntries] = useState<NewOrderEntry[]>(offerEditor?.entries || []);
   const [openEntryId, setOpenEntryId] = useState<string | null>(null);
   const [customer, setCustomer] =
     useState<CustomerInfoData>({ ...emptyCustomer });
@@ -123,14 +127,17 @@ export default function NewOrder() {
   const [editingOrderNumber, setEditingOrderNumber] =
     useState("");
   const [showReadyDialog, setShowReadyDialog] = useState(false);
-  const [readyName, setReadyName] = useState("");
-  const [readyImageUrl, setReadyImageUrl] = useState("");
-  const [readyNotes, setReadyNotes] = useState("");
+  const [offerRequestId] = useState(() => offerEditor?.offer?.id || (offerEditor ? crypto.randomUUID() : null));
+  const [readyName, setReadyName] = useState(offerEditor?.offer?.name || "");
+  const [readyPrice, setReadyPrice] = useState(offerEditor?.offer ? Number(offerEditor.offer.sale_price).toFixed(2) : "");
+  const [offerWrapping, setOfferWrapping] = useState<Record<string, number>>(offerEditor?.entries?.[0]?.offerWrapping || {});
+  const [readyImageUrl, setReadyImageUrl] = useState(offerEditor?.offer?.photo || "");
+  const [readyNotes, setReadyNotes] = useState(offerEditor?.offer?.notes || "");
   const [savingReady, setSavingReady] = useState(false);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
   const [customerExpanded, setCustomerExpanded] = useState(true);
   const [itemsExpanded, setItemsExpanded] = useState(true);
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(offerEditor ? 2 : 1);
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
 
   useEffect(() => {
@@ -160,7 +167,7 @@ export default function NewOrder() {
   }, [hasUnsavedChanges, saving, successData]);
 
   useEffect(() => {
-    if (!hasUnsavedChanges || saving || successData || loading) return;
+    if (offerEditor || !hasUnsavedChanges || saving || successData || loading) return;
 
     const timeoutId = window.setTimeout(() => {
       const savedAt = new Date().toISOString();
@@ -190,6 +197,7 @@ export default function NewOrder() {
     saving,
     successData,
     loading,
+    offerEditor,
   ]);
 
   useEffect(() => {
@@ -201,7 +209,8 @@ export default function NewOrder() {
       if (!isSaveShortcut) return;
       event.preventDefault();
 
-      if (!saving) void saveOrder();
+      if (offerEditor) openReadyDialog();
+      else if (!saving) void saveOrder();
     };
 
     window.addEventListener("keydown", handleKeyboardSave);
@@ -227,6 +236,8 @@ export default function NewOrder() {
         console.error("خطأ تحميل أنواع البوكسات:", error);
         setBoxVariants([]);
       }
+
+      if (offerEditor) return;
 
       const storedEditOrderId = Number(
         localStorage.getItem("mood-edit-order-id") || 0
@@ -488,11 +499,11 @@ export default function NewOrder() {
     });
   }, [entries, materials]);
 
-  function validateOrder() {
+  function validateOrder(skipCustomer = Boolean(offerEditor)) {
     const errors: string[] = [];
 
-    if (!customer.customerName.trim()) errors.push("اكتب اسم العميل");
-    if (!customer.customerPhone.trim()) errors.push("اكتب رقم هاتف العميل");
+    if (!skipCustomer && !customer.customerName.trim()) errors.push("اكتب اسم العميل");
+    if (!skipCustomer && !customer.customerPhone.trim()) errors.push("اكتب رقم هاتف العميل");
     if (entries.length === 0) {
       errors.push("أضف باقة أو بوكس أو منتجًا فرديًا واحدًا على الأقل");
     }
@@ -571,6 +582,8 @@ export default function NewOrder() {
       }
     });
 
+    if (skipCustomer) return errors;
+
     if (Number(payment.discount || 0) < 0) {
       errors.push("قيمة الخصم غير صحيحة");
     }
@@ -587,6 +600,7 @@ export default function NewOrder() {
   }
 
   async function saveOrder() {
+    if (offerEditor) return;
     const errors = validateOrder();
 
     if (errors.length > 0) {
@@ -690,80 +704,59 @@ export default function NewOrder() {
   }
 
   function openReadyDialog() {
-    if (editingOrderId) {
-      alert("لا يمكن حفظ طلب قيد التعديل كجاهز جديد");
+    if (!offerEditor || savingReady || showReadyDialog) return;
+    if (offerEditor.branchId !== effectiveBranchId) {
+      alert("ارجع للفرع اللي فتحت منه العرض قبل ما تحفظ.");
       return;
     }
-
-    if (entries.length !== 1) {
-      alert("لحفظ جاهز، خلي الطلب يحتوي على باقة واحدة أو بوكس واحد فقط");
+    const errors = validateOrder(true);
+    if (errors.length) {
+      alert(errors.join("\n"));
       return;
     }
-
-    const entry = entries[0];
-
-    if (entry.kind !== "bouquet" && entry.kind !== "box") {
-      alert("يمكن حفظ باقة أو بوكس فقط كجاهز");
-      return;
-    }
-
-    if (entry.kind === "bouquet") {
-      if (entry.data.flowers.length === 0) {
-        alert("أضف الورد للباقة أولًا");
-        return;
-      }
-
-      if (!entry.data.bouquetSizeId) {
-        alert("لم يتم تحديد حجم الباقة تلقائيًا");
-        return;
-      }
-    }
-
-    if (entry.kind === "box" && !entry.data.boxProductDetailId) {
-      alert("اختار البوكس من المخزون أولًا");
-      return;
-    }
-
-    setReadyName(
-      entry.kind === "bouquet"
-        ? entry.data.bouquetSizeName
-          ? `باقة ${entry.data.bouquetSizeName}`
-          : "باقة جاهزة"
-        : entry.data.title || "بوكس جاهز"
-    );
-    setReadyImageUrl("");
-    setReadyNotes(entry.data.notes || "");
+    const items = convertEntriesToBuilderItems(entries);
+    if (!readyName && items.length === 1) setReadyName(items[0].title);
+    if (!readyPrice) setReadyPrice(productsTotal.toFixed(2));
     setShowReadyDialog(true);
   }
 
   async function saveAsReady() {
-    if (!readyName.trim()) {
-      alert("اكتب اسم الجاهز");
+    if (!offerEditor || savingReady || effectiveBranchId !== offerEditor.branchId) {
+      alert("اختار فرع العرض قبل الحفظ.");
+      return;
+    }
+    const errors = validateOrder(true);
+    const salePrice = Number(readyPrice);
+    if (errors.length || !readyName.trim() || !Number.isFinite(salePrice) || salePrice <= 0 || salePrice > Number(productsTotal.toFixed(2))) {
+      alert(errors.length ? errors.join("\n") : "اكتب اسم العرض وسعرًا أكبر من صفر وحتى السعر الأصلي.");
       return;
     }
 
-    if (entries.length !== 1) return;
-
     setSavingReady(true);
-
     try {
-      const [item] = convertEntriesToBuilderItems(entries);
-
-      const result = await saveReadyProduct({
-        name: readyName,
-        imageUrl: readyImageUrl,
-        notes: readyNotes,
-        item,
+      const items = convertEntriesToBuilderItems(entries).map((item) => {
+        const usedWrapping = (item.wrappingOptions || []).flatMap((option) => {
+          const quantity = offerWrapping[option.tempId] || 0;
+          if (quantity <= 0) return [];
+          const material = materials.find((row) => row.id === option.productDetailId);
+          return [{
+            tempId: option.tempId, productDetailId: option.productDetailId, componentName: option.materialName,
+            section: "wrapping" as const, quantity, unitCost: material ? getMaterialCost(material) : 0,
+            unitPrice: 0, isExternal: false,
+          }];
+        });
+        return { ...item, components: [...item.components, ...usedWrapping], wrappingOptions: [] };
       });
-
-      setShowReadyDialog(false);
-      resetOrder();
-      await loadPageData();
-
-      alert(
-        `تم حفظ الجاهز بنجاح ✅\nرقم الجاهز: ${result.ready_number}`
-      );
-    } catch (error: unknown) {
+      const { lines } = buildOrderPayload({ items, branchId: effectiveBranchId, customer: emptyCustomer, payment: emptyPayment });
+      const { error } = await supabase.rpc("save_display_offer", {
+        p_id: offerRequestId, p_branch: effectiveBranchId, p_name: readyName.trim(),
+        p_sale_price: salePrice, p_photo: readyImageUrl, p_notes: readyNotes.trim(), p_lines: lines,
+        p_entries: entries.map((entry, index) => ({ ...entry, ...(index === 0 ? { offerWrapping } : {}) })),
+        p_updated_at: offerEditor.offer?.updated_at ?? null,
+      });
+      if (error) throw error;
+      onOfferDone?.();
+    } catch (error) {
       alert(getErrorMessage(error));
     } finally {
       setSavingReady(false);
@@ -793,12 +786,12 @@ export default function NewOrder() {
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <h1 className="text-2xl font-black text-white sm:text-3xl md:text-4xl">
-              {editingOrderId
+              {offerEditor ? (offerEditor.offer ? "تعديل عرض جاهز" : "إضافة عرض جاهز") : editingOrderId
                 ? `تعديل الطلب #${editingOrderNumber}`
                 : "طلب جديد"}
             </h1>
             <p className="mt-2 max-w-2xl text-sm font-medium text-emerald-50 md:text-base">
-              أضف بيانات العميل، اختار المنتج، راجع السعر المباشر ثم احفظ الطلب من نفس الشاشة.
+              {offerEditor ? "اختار مكونات العرض وبعدين حدّد سعره وصورته." : "أضف بيانات العميل، اختار المنتج، راجع السعر ثم احفظ الطلب."}
             </p>
           </div>
           <div className="w-full rounded-2xl border border-white/20 bg-white/15 px-4 py-3 text-center backdrop-blur sm:min-w-[190px] md:w-auto md:px-5 md:py-4">
@@ -810,9 +803,9 @@ export default function NewOrder() {
       </div>
 
       <nav className="sticky top-2 z-20 flex gap-2 overflow-x-auto rounded-2xl border border-gray-100 bg-white/95 p-2 shadow-lg backdrop-blur">
-        {[
+        {(offerEditor ? [[2, "مكونات العرض"], [5, "المراجعة"]] : [
           [1, "العميل"], [2, "الطلب"], [3, "التوصيل"], [4, "الدفع"], [5, "المراجعة"],
-        ].map(([step, label]) => (
+        ]).map(([step, label]) => (
           <button key={step} type="button" onClick={() => setCurrentStep(Number(step))}
             className={`min-w-[108px] flex-1 rounded-xl px-3 py-3 text-center text-sm font-black ${currentStep === step ? "bg-emerald-700 text-white" : Number(step) < currentStep ? "bg-emerald-50 text-emerald-700" : "bg-gray-50 text-gray-600"}`}>
             {Number(step) < currentStep ? "✓ " : ""}{step}. {label}
@@ -820,12 +813,12 @@ export default function NewOrder() {
         ))}
       </nav>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-800">
+      {!offerEditor && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-800">
         <span>{draftSaved ? "المسودة محفوظة تلقائيًا" : "سيتم الحفظ تلقائيًا أثناء الكتابة"}</span>
         {lastAutoSavedAt && <span>آخر حفظ: {new Date(lastAutoSavedAt).toLocaleTimeString("ar-LY", { hour: "2-digit", minute: "2-digit" })}</span>}
-      </div>
+      </div>}
 
-      {draftSaved && (
+      {!offerEditor && draftSaved && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-700">
           توجد نسخة مسودة محفوظة على هذا الجهاز.
         </div>
@@ -1020,16 +1013,16 @@ export default function NewOrder() {
       )}
 
       <div className="flex justify-between gap-3">
-        <button type="button" onClick={() => setCurrentStep(1)} className="rounded-xl bg-gray-100 px-6 py-3 font-black">السابق</button>
-        <button type="button" onClick={() => setCurrentStep(3)} className="rounded-xl bg-emerald-700 px-6 py-3 font-black text-white">التالي: التوصيل</button>
+        <button type="button" onClick={() => offerEditor ? onOfferDone?.() : setCurrentStep(1)} className="rounded-xl bg-gray-100 px-6 py-3 font-black">{offerEditor ? "رجوع للعروض" : "السابق"}</button>
+        <button type="button" onClick={() => setCurrentStep(offerEditor ? 5 : 3)} className="rounded-xl bg-emerald-700 px-6 py-3 font-black text-white">{offerEditor ? "التالي: المراجعة" : "التالي: التوصيل"}</button>
       </div>
       </>
       )}
 
       {currentStep === 3 && (
         <section className="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
-          <PaymentSection value={payment} mode="delivery" onChange={(value) => { setPayment(value); setDraftSaved(false); }} />
-          <div className="mt-5 flex justify-between gap-3"><button type="button" onClick={() => setCurrentStep(2)} className="rounded-xl bg-gray-100 px-6 py-3 font-black">السابق</button><button type="button" onClick={() => setCurrentStep(4)} className="rounded-xl bg-emerald-700 px-6 py-3 font-black text-white">التالي: الدفع</button></div>
+          <PaymentSection value={payment} mode="delivery" onSkipDelivery={() => setCurrentStep(4)} onChange={(value) => { setPayment(value); setDraftSaved(false); }} />
+          <div className="mt-5 flex justify-between gap-3"><button type="button" onClick={() => setCurrentStep(2)} className="rounded-xl bg-gray-100 px-6 py-3 font-black">السابق</button>{payment.deliveryPaymentMethod !== "none" && <button type="button" onClick={() => setCurrentStep(4)} className="rounded-xl bg-emerald-700 px-6 py-3 font-black text-white">التالي: الدفع</button>}</div>
         </section>
       )}
 
@@ -1042,7 +1035,7 @@ export default function NewOrder() {
 
       {currentStep === 5 && (
         <div>
-      <div className="mb-4 flex items-center justify-between gap-3"><button type="button" onClick={() => setCurrentStep(4)} className="rounded-xl bg-gray-100 px-5 py-3 font-black">السابق</button><span className="text-sm font-bold text-gray-500">راجع الطلب ثم احفظه</span></div>
+      <div className="mb-4 flex items-center justify-between gap-3"><button type="button" onClick={() => setCurrentStep(offerEditor ? 2 : 4)} className="rounded-xl bg-gray-100 px-5 py-3 font-black">السابق</button><span className="text-sm font-bold text-gray-500">راجع الطلب ثم احفظه</span></div>
       <div id="save-section" className="scroll-mt-28 rounded-3xl border-2 border-emerald-100 bg-white p-6 shadow-lg">
         <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div>
@@ -1056,14 +1049,14 @@ export default function NewOrder() {
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <button
+            {!offerEditor && <button
               type="button"
               disabled={saving || !hasUnsavedChanges}
               onClick={saveDraft}
               className="rounded-xl bg-blue-100 px-7 py-4 font-bold text-blue-700 disabled:opacity-50"
             >
               حفظ كمسودة
-            </button>
+            </button>}
 
             <button
               type="button"
@@ -1073,7 +1066,7 @@ export default function NewOrder() {
                   entries.length === 0 ||
                   confirm("هل تريد مسح الطلب بالكامل؟")
                 ) {
-                  resetOrder();
+                  if (offerEditor) setEntries([]); else resetOrder();
                 }
               }}
               className="rounded-xl border px-7 py-4 font-bold disabled:opacity-50"
@@ -1081,18 +1074,18 @@ export default function NewOrder() {
               مسح الطلب
             </button>
 
-            {!editingOrderId && (
+            {offerEditor && (
               <button
                 type="button"
                 disabled={saving || savingReady || entries.length === 0}
                 onClick={openReadyDialog}
                 className="rounded-xl bg-purple-700 px-8 py-4 text-lg font-bold text-white disabled:opacity-50"
               >
-                📦 حفظ كجاهز
+                إضافة / حفظ العرض
               </button>
             )}
 
-            <button
+            {!offerEditor && <button
               type="button"
               disabled={saving}
               onClick={() => void saveOrder()}
@@ -1103,7 +1096,7 @@ export default function NewOrder() {
                 : editingOrderId
                   ? "حفظ تعديلات الطلب"
                   : "حفظ الطلب"}
-            </button>
+            </button>}
           </div>
         </div>
       </div>
@@ -1193,7 +1186,7 @@ export default function NewOrder() {
         );
       })()}
 
-      {!editingOrderId && shortages.length > 0 && (
+      {!offerEditor && !editingOrderId && shortages.length > 0 && (
         <section role="status" className="my-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950">
           <h3 className="font-bold">الحجز فيه نواقص وتقدر تحفظه</h3>
           <ul className="mt-2 list-inside list-disc">{shortages.map((item) => (
@@ -1213,7 +1206,7 @@ export default function NewOrder() {
         />
       </aside>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] backdrop-blur xl:hidden">
+      {!offerEditor && <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] backdrop-blur xl:hidden">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3" dir="rtl">
           <button
             type="button"
@@ -1232,7 +1225,7 @@ export default function NewOrder() {
             {saving ? "جاري الحفظ..." : editingOrderId ? "حفظ التعديلات" : "حفظ الطلب"}
           </button>
         </div>
-      </div>
+      </div>}
 
       {showMobileSummary && (
         <div className="fixed inset-0 z-[75] bg-black/50 xl:hidden" onClick={() => setShowMobileSummary(false)}>
@@ -1269,9 +1262,12 @@ export default function NewOrder() {
           name={readyName}
           imageUrl={readyImageUrl}
           notes={readyNotes}
-          sellPrice={entries.length === 1
-            ? calculateEntriesTotal(entries)
-            : 0}
+          sellPrice={productsTotal}
+          offerPrice={readyPrice}
+          wrapping={convertEntriesToBuilderItems(entries).flatMap((item) => item.wrappingOptions || [])}
+          wrappingUsed={offerWrapping}
+          onWrappingChange={(key, quantity) => setOfferWrapping((current) => ({ ...current, [key]: quantity }))}
+          onOfferPriceChange={setReadyPrice}
           saving={savingReady}
           onNameChange={setReadyName}
           onImageUrlChange={setReadyImageUrl}
@@ -1686,6 +1682,11 @@ function ReadyProductDialog({
   imageUrl,
   notes,
   sellPrice,
+  offerPrice,
+  wrapping,
+  wrappingUsed,
+  onWrappingChange,
+  onOfferPriceChange,
   saving,
   onNameChange,
   onImageUrlChange,
@@ -1697,6 +1698,11 @@ function ReadyProductDialog({
   imageUrl: string;
   notes: string;
   sellPrice: number;
+  offerPrice: string;
+  wrapping: { tempId: string; materialName: string }[];
+  wrappingUsed: Record<string, number>;
+  onWrappingChange: (id: string, quantity: number) => void;
+  onOfferPriceChange: (value: string) => void;
   saving: boolean;
   onNameChange: (value: string) => void;
   onImageUrlChange: (value: string) => void;
@@ -1704,21 +1710,23 @@ function ReadyProductDialog({
   onClose: () => void;
   onSave: () => void;
 }) {
+  const [photoBusy, setPhotoBusy] = useState(false);
+
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4">
       <div
-        className="w-full max-w-xl rounded-3xl bg-white p-7 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-xl overflow-auto rounded-3xl bg-white p-7 shadow-2xl"
         dir="rtl"
       >
-        <h2 className="text-2xl font-bold">حفظ كجاهز</h2>
+        <h2 className="text-2xl font-bold">حفظ العرض</h2>
         <p className="mt-2 text-gray-500">
-          سيتم خصم مكونات الباقة أو البوكس من المخزون، ولن يتم إنشاء طلب عميل.
+          المكونات تُخصم من مخزون الفرع، والطلب يتسجّل عند بيع العرض.
         </p>
 
         <div className="mt-6 space-y-4">
           <div>
             <label className="mb-2 block font-semibold">
-              اسم الجاهز
+              اسم العرض
             </label>
             <input
               value={name}
@@ -1737,19 +1745,41 @@ function ReadyProductDialog({
             </div>
           </div>
 
-          <div>
-            <label className="mb-2 block font-semibold">
-              رابط الصورة (اختياري)
-            </label>
-            <input
-              value={imageUrl}
-              onChange={(event) =>
-                onImageUrlChange(event.target.value)
-              }
-              className="w-full rounded-xl border p-3"
-              placeholder="رابط صورة الجاهز"
-            />
-          </div>
+          <label className="block font-semibold">
+            السعر النهائي للعرض
+            <input type="number" min="0.01" step="0.01" max={sellPrice} value={offerPrice}
+              onChange={(event) => onOfferPriceChange(event.target.value)}
+              className="mt-2 w-full rounded-xl border p-3" />
+          </label>
+          {wrapping.length > 0 && (
+            <fieldset className="space-y-2 rounded-xl border p-3">
+              <legend className="px-2 font-bold">كمية ورق التغليف المستعملة فعليًا</legend>
+              {wrapping.map((option) => (
+                <label key={option.tempId} className="flex items-center justify-between gap-2">
+                  {option.materialName}
+                  <input type="number" min="0" step="1" value={wrappingUsed[option.tempId] || 0}
+                    onChange={(event) => onWrappingChange(option.tempId, Math.max(0, Number(event.target.value)))}
+                    className="w-24 rounded-lg border p-2" />
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <label className="block font-semibold">
+            صورة العرض (اختياري)
+            <input type="file" accept="image/*" disabled={saving || photoBusy} className="mt-2 block w-full"
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                setPhotoBusy(true);
+                try { onImageUrlChange(await readOfferPhoto(file)); }
+                catch (error) { alert(getErrorMessage(error)); }
+                finally { setPhotoBusy(false); }
+              }} />
+          </label>
+          {imageUrl && <div>
+            <img src={imageUrl} alt="معاينة صورة العرض" className="h-32 rounded-xl object-cover" />
+            <button type="button" disabled={saving || photoBusy} onClick={() => onImageUrlChange("")} className="mt-2 rounded-lg border px-3 py-1 text-sm">إزالة الصورة</button>
+          </div>}
 
           <div>
             <label className="mb-2 block font-semibold">
@@ -1770,7 +1800,7 @@ function ReadyProductDialog({
           <button
             type="button"
             onClick={onClose}
-            disabled={saving}
+            disabled={saving || photoBusy}
             className="flex-1 rounded-xl border px-5 py-3 font-bold disabled:opacity-50"
           >
             إلغاء
@@ -1779,10 +1809,10 @@ function ReadyProductDialog({
           <button
             type="button"
             onClick={onSave}
-            disabled={saving}
+            disabled={saving || photoBusy}
             className="flex-1 rounded-xl bg-purple-700 px-5 py-3 font-bold text-white disabled:opacity-50"
           >
-            {saving ? "جاري الحفظ..." : "حفظ كجاهز"}
+            {saving ? "جاري الحفظ..." : "حفظ العرض"}
           </button>
         </div>
       </div>
