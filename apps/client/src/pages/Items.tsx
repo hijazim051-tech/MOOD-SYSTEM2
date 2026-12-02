@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { AssistantDraft } from "../lib/moodAssistant";
+import type { CatalogAssistantDraft } from "../lib/moodAssistant";
 import { supabase } from "../lib/supabase";
 import { moveToTrash } from "../lib/trash";
 import { logActivity } from "../lib/activityLog";
@@ -141,7 +141,7 @@ const emptyDetailForm: DetailForm = {
 };
 
 type ItemsProps = {
-  assistantRequest: { draft: AssistantDraft; branchId: string } | null;
+  assistantRequest: { draft: CatalogAssistantDraft; branchId: string } | null;
   onAssistantRequestConsumed: () => void;
 };
 
@@ -172,6 +172,35 @@ export default function Items({ assistantRequest, onAssistantRequestConsumed }: 
   const [saving, setSaving] = useState(false);
   const [assistantBranchId, setAssistantBranchId] = useState<string | null>(null);
   const [assistantFeedback, setAssistantFeedback] = useState("");
+  const [colorBatch, setColorBatch] = useState<{
+    branchId: string;
+    groups: { product_id: number; name: string; colors: string[] }[];
+  } | null>(null);
+
+  async function saveColorBatch() {
+    if (!colorBatch || saving) return;
+    if (colorBatch.branchId !== effectiveBranchId) {
+      setAssistantFeedback("الفرع تغيّر. ابعث الأمر مرة ثانية قبل الحفظ.");
+      return;
+    }
+    setSaving(true);
+    setAssistantFeedback("");
+    try {
+      const { data, error } = await supabase.rpc("assistant_add_catalog_colors", {
+        p_branch_id: colorBatch.branchId,
+        p_groups: colorBatch.groups.map(({ product_id, colors }) => ({ product_id, colors })),
+      });
+      if (error) throw error;
+      setColorBatch(null);
+      setAssistantFeedback(`تم حفظ ${data.added} لون جديد${data.skipped ? `، و${data.skipped} موجودة من قبل` : ""}.`);
+      await loadProducts();
+    } catch (error) {
+      setAssistantFeedback(getErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
 
   useEffect(() => {
     if (loading || saving || !assistantRequest) return;
@@ -182,7 +211,7 @@ export default function Items({ assistantRequest, onAssistantRequestConsumed }: 
       setAssistantFeedback("الفرع تغيّر. ابعث الأمر مرة ثانية.");
       return;
     }
-    if (showProductForm || showDetailForm) {
+    if (showProductForm || showDetailForm || colorBatch) {
       setAssistantFeedback("سكّر نموذج الإدخال الحالي قبل استعمال المساعد.");
       return;
     }
@@ -199,6 +228,24 @@ export default function Items({ assistantRequest, onAssistantRequestConsumed }: 
       setProductForm({ ...emptyProductForm, name: draft.name });
       setArtificialKind(draft.accessory ? "accessory" : "flower");
       setShowProductForm(true);
+      return;
+    }
+
+    if (draft.kind === "colors") {
+      const groups = new Map<number, { product_id: number; name: string; colors: string[] }>();
+      for (const requested of draft.products) {
+        const matches = products.filter((product) => sameName(product.name, requested.product));
+        if (matches.length !== 1 || belongsToSection(matches[0], "artificial")) {
+          setAssistantFeedback(`راجع اسم «${requested.product}». لازم يطابق منتج واحد يدعم الألوان.`);
+          return;
+        }
+        const [product] = matches;
+        const previous = groups.get(product.id);
+        groups.set(product.id, {
+          product_id: product.id, name: product.name, colors: [...new Set([...(previous?.colors || []), ...requested.colors])],
+        });
+      }
+      setColorBatch({ branchId, groups: [...groups.values()] });
       return;
     }
 
@@ -222,7 +269,7 @@ export default function Items({ assistantRequest, onAssistantRequestConsumed }: 
     setSelectedProductId(product.id);
     setDetailForm({ ...emptyDetailForm, name: draft.name, stock: draft.stock });
     setShowDetailForm(true);
-  }, [assistantRequest, effectiveBranchId, loading, onAssistantRequestConsumed, products, saving, showDetailForm, showProductForm]);
+  }, [assistantRequest, effectiveBranchId, loading, onAssistantRequestConsumed, products, saving, showDetailForm, showProductForm, colorBatch]);
 
   useEffect(() => {
     void loadProducts();
@@ -695,6 +742,19 @@ export default function Items({ assistantRequest, onAssistantRequestConsumed }: 
   return (
     <div className="space-y-7 p-8" dir="rtl">
       {assistantFeedback && <p role="status" className="rounded-xl bg-amber-50 p-4 text-amber-900">{assistantFeedback}</p>}
+      {colorBatch && (
+        <section className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <h2 className="font-black">مراجعة إضافة الألوان</h2>
+          <p className="text-sm">الفرع: {selectedBranch?.name || "جميع الفروع"} · المخزون لكل لون جديد صفر.</p>
+          <ul className="list-inside list-disc">{colorBatch.groups.map((group) => (
+            <li key={group.product_id}><strong>{group.name}</strong> · {group.colors.join("، ")}</li>
+          ))}</ul>
+          <div className="flex gap-2">
+            <button type="button" disabled={saving || colorBatch.branchId !== effectiveBranchId} onClick={() => void saveColorBatch()} className="rounded-lg bg-emerald-700 px-4 py-2 font-bold text-white disabled:opacity-50">احفظ الألوان</button>
+            <button type="button" disabled={saving} onClick={() => setColorBatch(null)} className="rounded-lg border px-4 py-2">إلغاء</button>
+          </div>
+        </section>
+      )}
       <div>
         <h1 className="text-4xl font-bold">إدارة المنتجات</h1>
         <p className="mt-1 text-gray-500">

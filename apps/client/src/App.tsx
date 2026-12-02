@@ -12,7 +12,7 @@ import Inventory from "./pages/Inventory";
 import Settings from "./pages/Settings";
 import Sidebar, { getVisiblePages } from "./components/Sidebar";
 import MoodAssistant from "./components/MoodAssistant";
-import type { AssistantDraft } from "./lib/moodAssistant";
+import { assistantDraftPage, type AssistantDraft } from "./lib/moodAssistant";
 import Login from "./pages/Login";
 import { getCurrentUserRole } from "./lib/auth";
 import { getCurrentUserPageAccess, PAGE_PERMISSION_KEYS } from "./lib/pageAccess";
@@ -77,7 +77,8 @@ type AppNotification = {
 function App() {
   const [page, setPage] = useState("dashboard");
   const [offerEditor, setOfferEditor] = useState<OfferEditor | null>(null);
-  const [assistantDraft, setAssistantDraft] = useState<{ draft: AssistantDraft; branchId: string } | null>(null);
+  const [assistantUserId, setAssistantUserId] = useState<string | null>(null);
+  const [assistantDraft, setAssistantDraft] = useState<{ draft: AssistantDraft; branchId: string; id: string } | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [checkingLogin, setCheckingLogin] = useState(true);
   const [userRole, setUserRole] = useState("employee");
@@ -117,6 +118,7 @@ function App() {
       if (!nextPage) return;
 
       setOfferEditor(null);
+      setAssistantDraft(null);
       setPage(nextPage);
       setMobileMenuOpen(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -197,6 +199,7 @@ function App() {
     } = await supabase.auth.getUser();
 
     setIsLoggedIn(Boolean(user));
+    setAssistantUserId(user?.id ?? null);
     setUserRole("employee");
     setUserBranchId(null);
     setCanViewAllBranches(false);
@@ -254,6 +257,7 @@ function App() {
   }
 
   async function logout() {
+    setAssistantUserId(null);
     setOfferEditor(null);
     setAssistantDraft(null);
     await supabase.auth.signOut();
@@ -619,7 +623,7 @@ function App() {
     <div className="flex min-h-screen bg-gray-100">
       <Sidebar
         page={page}
-        setPage={(target) => { setOfferEditor(null); setPage(target); }}
+        setPage={(target) => { setOfferEditor(null); setAssistantDraft(null); setPage(target); }}
         userRole={userRole}
         allowedPages={allowedPages}
         mobileOpen={mobileMenuOpen}
@@ -643,6 +647,7 @@ function App() {
 
         <BranchScopeBanner />
         <MoodAssistant
+          userId={assistantUserId}
           pages={getVisiblePages(userRole, allowedPages)}
           onNavigate={(target) => {
             setOfferEditor(null);
@@ -651,8 +656,9 @@ function App() {
             window.scrollTo(0, 0);
           }}
           onDraft={(draft, branchId) => {
-            setAssistantDraft({ draft, branchId });
-            setPage("items");
+            setOfferEditor(null);
+            setAssistantDraft({ draft, branchId, id: crypto.randomUUID() });
+            setPage(assistantDraftPage(draft));
             window.scrollTo(0, 0);
           }}
         />
@@ -670,9 +676,11 @@ function App() {
             offerEditor={offerEditor} onOfferDone={() => { setOfferEditor(null); setPage("offers"); }} />
         )}
         {page === "drafts" && canOpenPage("drafts") && <Drafts setPage={setPage} />}
-        {page === "items" && canOpenPage("items") && <Items assistantRequest={assistantDraft} onAssistantRequestConsumed={() => setAssistantDraft(null)} />}
+        {page === "items" && canOpenPage("items") && <Items assistantRequest={assistantDraft?.draft.kind === "detail" || assistantDraft?.draft.kind === "product" || assistantDraft?.draft.kind === "colors" ? { draft: assistantDraft.draft, branchId: assistantDraft.branchId } : null} onAssistantRequestConsumed={() => setAssistantDraft(null)} />}
         {page === "inventory" && canOpenPage("inventory") && <Inventory />}
-                {page === "purchases" && canOpenPage("purchases") && <Purchases />}
+                {page === "purchases" && canOpenPage("purchases") && <Purchases
+          assistantRequest={assistantDraft?.draft.kind === "purchase" ? { draft: assistantDraft.draft, branchId: assistantDraft.branchId } : undefined}
+          onAssistantRequestConsumed={() => setAssistantDraft(null)} /> }
         {page === "treasury" && canOpenPage("treasury") && <Treasury />}
         {page === "suppliers" && canOpenPage("suppliers") && <Suppliers />}
         {page === "packaging" && canOpenPage("packaging") && <PackagingEmployee />}
@@ -682,7 +690,9 @@ function App() {
         )}
         {page === "offer-create" && canOpenPage("offer-create") && <OfferCreate />}
         {page === "waste" && canOpenPage("waste") && <Waste />}
-        {page === "expenses" && canOpenPage("expenses") && <Expenses />}
+        {page === "expenses" && canOpenPage("expenses") && <Expenses
+          key={assistantDraft?.draft.kind === "expense" ? assistantDraft.id : "expenses"}
+          assistantRequest={assistantDraft?.draft.kind === "expense" ? { draft: assistantDraft.draft, branchId: assistantDraft.branchId } : undefined} />}
         {page === "tasks" && canOpenPage("tasks") && <Tasks />}
         {page === "item-tracking" && canOpenPage("item-tracking") && <ItemTracking />}
         {page === "supplier-reports" && canOpenPage("supplier-reports") && <SupplierReports />}
@@ -717,7 +727,9 @@ function App() {
         {page === "owner-notifications" && <OwnerNotifications />}
         {page === "production" && canOpenPage("production") && <ProductionCenter />}
         {page === "recipes" && <Recipes />}
-        {page === "task-create" && canOpenPage("task-create") && <TaskCreate />}
+        {page === "task-create" && canOpenPage("task-create") && <TaskCreate
+          key={assistantDraft?.draft.kind === "task" ? assistantDraft.id : "task-create"}
+          assistantRequest={assistantDraft?.draft.kind === "task" ? { draft: assistantDraft.draft, branchId: assistantDraft.branchId } : undefined} />}
         {page === "trash" && canOpenPage("trash") && <Trash />}
         {page === "withdrawals" && canOpenPage("withdrawals") && <Withdrawals />}
         {page === "settings" && canOpenPage("settings") && <Settings />}

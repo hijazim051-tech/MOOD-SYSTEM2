@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useBranch } from "../context/BranchContext";
+import { normalizeAssistantText, type AssistantRequest, type PurchaseAssistantDraft } from "../lib/moodAssistant";
 import { getBranchStock } from "../lib/branchStock";
 
 type Supplier = { id: string; name: string; phone: string };
@@ -66,7 +67,10 @@ const PURCHASE_DRAFT_KEY_PREFIX = "mood-purchase-draft-v1:";
 const input =
   "w-full rounded-xl border border-gray-200 bg-white p-3 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100";
 
-export default function Purchases() {
+export default function Purchases({ assistantRequest, onAssistantRequestConsumed }: {
+  assistantRequest?: AssistantRequest<PurchaseAssistantDraft>;
+  onAssistantRequestConsumed?: () => void;
+}) {
   const { effectiveBranchId, selectedBranch } = useBranch();
 
   const [loading, setLoading] = useState(true);
@@ -125,6 +129,54 @@ export default function Purchases() {
       setDraftReady(true);
     });
   }, [effectiveBranchId]);
+
+  const [assistantMessage, setAssistantMessage] = useState("");
+
+  function addAssistantPurchase() {
+    if (!assistantRequest || !draftReady || loading || saving) return;
+    if (assistantRequest.branchId !== effectiveBranchId || editingInvoiceId) {
+      setAssistantMessage("اختار نفس الفرع وافتح فاتورة جديدة قبل إضافة الأصناف.");
+      return;
+    }
+    const { draft } = assistantRequest;
+    const supplierMatches = suppliers.filter((row) => normalizeAssistantText(row.name) === normalizeAssistantText(draft.supplier));
+    if (supplierMatches.length !== 1) {
+      setAssistantMessage(`المورد «${draft.supplier}» يحتاج اسم مطابق لمورد واحد. أضفه من صفحة المشتريات لو مش مسجّل.`);
+      return;
+    }
+    const [supplier] = supplierMatches;
+    if ((supplierId && supplierId !== supplier.id) || (items.length && !supplierId)) {
+      setAssistantMessage("المسودة الحالية لمورد آخر أو بدون مورد. احفظها أو صفّرها قبل متابعة الأمر.");
+      return;
+    }
+    const additions: DraftItem[] = [];
+    for (const line of draft.lines) {
+      const matches = products
+        .filter((product) => normalizeAssistantText(product.name) === normalizeAssistantText(line.product))
+        .flatMap((product) => product.details
+          .filter((detail) => normalizeAssistantText(detail.name) === normalizeAssistantText(line.detail))
+          .map((detail) => ({ product, detail })));
+      if (matches.length !== 1) {
+        setAssistantMessage(`الصنف «${line.product} - ${line.detail}» يحتاج اسم مطابق في قائمة المشتريات. راجع الاسم أو سجّل الصنف أولًا.`);
+        return;
+      }
+      const [{ product, detail }] = matches;
+      const sell = line.sell ?? detail.sellPrice;
+      if (!(sell > 0)) {
+        setAssistantMessage(`اكتب سعر بيع «${line.product} - ${line.detail}» في الأمر.`);
+        return;
+      }
+      additions.push({
+        localId: crypto.randomUUID(), productDetailId: detail.id, productName: product.name,
+        detailName: detail.name, quantity: line.quantity, unitPurchasePrice: line.buy, unitSellPrice: sell, notes: "",
+      });
+    }
+    setSupplierId(supplier.id);
+    setSupplierSearch(supplier.name);
+    setItems((current) => [...current, ...additions]);
+    setAssistantMessage(`تجهّزت ${additions.length} بنود. راجع الفاتورة واضغط حفظ لما تكمل.`);
+    onAssistantRequestConsumed?.();
+  }
 
   const selectedSupplier = useMemo(
     () => suppliers.find((x) => x.id === supplierId),
@@ -864,6 +916,24 @@ export default function Purchases() {
           اختار القسم → المنتج → اكتب كميات الألوان/الأنواع مرة واحدة.
         </p>
       </header>
+
+      {(assistantRequest || assistantMessage) && (
+        <section className="space-y-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4">
+          {assistantRequest && <>
+            <p className="font-bold">أمر شراء · {assistantRequest.draft.supplier} · {selectedBranch?.name || "الفرع"}</p>
+            <ul className="list-inside list-disc text-sm">
+              {assistantRequest.draft.lines.map((line, index) => (
+                <li key={index}>{line.product} · {line.detail} · {line.quantity} قطعة · الشراء {line.buy} د.ل · البيع {line.sell ?? "سعر الصنف الحالي"}</li>
+              ))}
+            </ul>
+            <button type="button" disabled={!draftReady || saving} onClick={addAssistantPurchase} className="rounded-lg bg-emerald-700 px-4 py-2 font-bold text-white">
+              أضف للفاتورة
+            </button>
+            <button type="button" className="ms-2 rounded-lg px-3 py-2" onClick={() => { setAssistantMessage(""); onAssistantRequestConsumed?.(); }}>إلغاء الأمر</button>
+          </>}
+          {assistantMessage && <p role="status" className="font-semibold">{assistantMessage}</p>}
+        </section>
+      )}
 
       {editingInvoiceId && (
         <div className="rounded-xl bg-amber-100 p-4 font-black text-amber-900">
