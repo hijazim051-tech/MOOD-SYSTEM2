@@ -24,6 +24,7 @@ import Drafts from "./pages/Drafts";
 import Items from "./pages/Items";
 import Suppliers from "./pages/Suppliers";
 import Purchases from "./pages/Purchases";
+import PurchaseSettlements from "./pages/PurchaseSettlements";
 import Treasury from "./pages/Treasury";
 import Customers from "./pages/Customers";
 import Reports from "./pages/Reports";
@@ -630,7 +631,7 @@ function App() {
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <main className="min-w-0 flex-1 overflow-x-hidden">
+      <main className="app-main min-w-0 flex-1 overflow-x-hidden">
         <BranchHeader
           setMobileMenuOpen={setMobileMenuOpen}
           notificationsRef={notificationsRef}
@@ -682,6 +683,7 @@ function App() {
           assistantRequest={assistantDraft?.draft.kind === "purchase" ? { draft: assistantDraft.draft, branchId: assistantDraft.branchId } : undefined}
           onAssistantRequestConsumed={() => setAssistantDraft(null)} /> }
         {page === "treasury" && canOpenPage("treasury") && <Treasury />}
+        {page === "purchase-settlements" && ["owner", "admin", "accountant"].includes(userRole) && <PurchaseSettlements />}
         {page === "suppliers" && canOpenPage("suppliers") && <Suppliers />}
         {page === "packaging" && canOpenPage("packaging") && <PackagingEmployee />}
         {page === "ready-products" && canOpenPage("ready-products") && <DisplayOffers manage={false} />}

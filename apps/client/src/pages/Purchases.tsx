@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useBranch } from "../context/BranchContext";
 import { normalizeAssistantText, type AssistantRequest, type PurchaseAssistantDraft } from "../lib/moodAssistant";
 import { getBranchStock } from "../lib/branchStock";
+import { loadPurchaseDisbursements, type PurchaseDisbursement } from "../lib/purchaseDisbursements";
 
 type Supplier = { id: string; name: string; phone: string };
 type ProductDetail = {
@@ -59,6 +60,7 @@ type PurchaseDraft = {
   deliveryCost: string;
   otherCosts: string;
   invoiceNotes: string;
+  disbursementId?: string;
   items: DraftItem[];
 };
 
@@ -75,6 +77,38 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [disbursements, setDisbursements] = useState<PurchaseDisbursement[]>([]);
+  const [disbursementId, setDisbursementId] = useState("");
+  const [linkRequired, setLinkRequired] = useState(false);
+  const [disbursementError, setDisbursementError] = useState("");
+  const [received, setReceived] = useState(false);
+  const receiptRequest = useRef<{ payload: string; id: string } | null>(null);
+  const selectedDisbursement = disbursements.find(
+    (row) => row.id === disbursementId && row.branch_id === effectiveBranchId,
+  );
+
+  useEffect(() => {
+    let current = true;
+    setDisbursementId("");
+    setDisbursements([]);
+    setReceived(false);
+    setLinkRequired(false);
+    setDisbursementError("");
+    if (effectiveBranchId) {
+      Promise.all([
+        loadPurchaseDisbursements(effectiveBranchId),
+        supabase.rpc("requires_purchase_disbursement", { p_branch: effectiveBranchId }),
+      ]).then(([rows, required]) => {
+        if (required.error) throw required.error;
+        if (!current) return;
+        setDisbursements(rows);
+        setLinkRequired(Boolean(required.data));
+      }).catch((error) => {
+        if (current) setDisbursementError(msg(error));
+      });
+    }
+    return () => { current = false; };
+  }, [effectiveBranchId]);
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -262,8 +296,9 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
     Number(deliveryCost || 0) +
     Number(otherCosts || 0);
 
-  const paid =
-    purchaseMode === "credit"
+  const paid = selectedDisbursement
+    ? Math.min(total, Number(selectedDisbursement.unsettled))
+    : purchaseMode === "credit"
       ? 0
       : purchaseMode === "cash"
         ? total
@@ -283,7 +318,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
     if (!draftReady || !effectiveBranchId || editingInvoiceId) return;
 
     const hasContent =
-      Boolean(supplierId || supplierSearch.trim() || invoiceNo.trim() || invoiceNotes.trim()) ||
+      Boolean(supplierId || supplierSearch.trim() || invoiceNo.trim() || invoiceNotes.trim() || disbursementId) ||
       items.length > 0 ||
       Number(deliveryCost || 0) > 0 ||
       Number(otherCosts || 0) > 0;
@@ -311,6 +346,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
         deliveryCost,
         otherCosts,
         invoiceNotes,
+        disbursementId,
         items,
       };
       localStorage.setItem(key, JSON.stringify(draft));
@@ -332,6 +368,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
     deliveryCost,
     otherCosts,
     invoiceNotes,
+    disbursementId,
     items,
   ]);
 
@@ -357,6 +394,8 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
       setDeliveryCost(String(draft.deliveryCost || ""));
       setOtherCosts(String(draft.otherCosts || ""));
       setInvoiceNotes(String(draft.invoiceNotes || ""));
+      setDisbursementId(typeof draft.disbursementId === "string" ? draft.disbursementId : "");
+      setReceived(false);
       setItems(Array.isArray(draft.items) ? draft.items : []);
       setDraftSavedAt(String(draft.savedAt || ""));
     } catch {
@@ -731,12 +770,17 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
   }
 
   async function save() {
+    if (saving) return;
     if (!effectiveBranchId) return alert("اختر فرع محدد");
     if (!selectedSupplier) return alert("اختر المورد");
     if (items.length === 0)
       return alert("أضف منتج واحد على الأقل");
     if (paid < 0 || paid > total)
       return alert("قيمة المدفوع غير صحيحة");
+    if (!editingInvoiceId && linkRequired && !selectedDisbursement) return alert("اربط الفاتورة بحركة صرف سابقة");
+    if (selectedDisbursement && (!received || !invoiceNo.trim())) {
+      return alert("أدخل رقم فاتورة المورد وأكّد استلام البضاعة");
+    }
 
     setSaving(true);
 
@@ -753,6 +797,28 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
         notes: item.notes,
       }));
 
+      if (selectedDisbursement && !editingInvoiceId) {
+        const invoice = {
+          branch_id: effectiveBranchId, supplier_id: selectedSupplier.id,
+          invoice_no: invoiceNo.trim(), invoice_date: invoiceDate,
+          delivery_cost: Number(deliveryCost || 0), other_costs: Number(otherCosts || 0),
+          notes: invoiceNotes.trim(), items: payload, received,
+        };
+        const requestKey = JSON.stringify({ disbursement: selectedDisbursement.id, invoice });
+        if (receiptRequest.current?.payload !== requestKey) {
+          receiptRequest.current = { payload: requestKey, id: crypto.randomUUID() };
+        }
+        const { error } = await supabase.rpc("receive_purchase_disbursement_invoice", {
+          p_request: receiptRequest.current.id, p_disbursement: selectedDisbursement.id, p_invoice: invoice,
+        });
+        if (error) throw error;
+        receiptRequest.current = null;
+        reset();
+        const refreshed = await Promise.allSettled([load(), loadPurchaseDisbursements(effectiveBranchId)]);
+        if (refreshed[1].status === "fulfilled") setDisbursements(refreshed[1].value);
+        alert("تم تسجيل الفاتورة واستلام البضاعة وتسوية المبلغ المتاح.");
+        return;
+      }
       const functionName = editingInvoiceId
         ? "update_purchase_invoice"
         : "save_purchase_invoice";
@@ -878,6 +944,8 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
   }
 
   function reset() {
+    setDisbursementId("");
+    setReceived(false);
     clearPurchaseDraft();
     setEditingInvoiceId(null);
     setSupplierId("");
@@ -1370,6 +1438,30 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
           3. السداد والمصاريف
         </h2>
 
+        {!editingInvoiceId && effectiveBranchId && (
+          <div className="mb-4 grid gap-3 rounded-xl border p-3">
+            <Field label={linkRequired ? "ربط بحركة صرف سابقة (إجباري)" : "ربط بحركة صرف سابقة"}>
+              <select className={input} value={disbursementId}
+                onChange={(event) => { setDisbursementId(event.target.value); setReceived(false); }}>
+                <option value="">اختر الرقم المرجعي</option>
+                {disbursements.filter((row) => row.status === "pending" &&
+                  (!supplierId || !row.supplier_id || row.supplier_id === supplierId)).map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.reference} · {row.supplier_name || row.buyer_name} · {row.unsettled} د.ل متاح
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {disbursementError && <p role="alert">{disbursementError}</p>}
+            {selectedDisbursement && (
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={received} onChange={(event) => setReceived(event.target.checked)} />
+                أكّد استلام البضاعة وتحديث المخزون
+              </label>
+            )}
+          </div>
+        )}
+
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="توصيل المشتريات">
             <input
@@ -1408,7 +1500,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
                   event.target.value as typeof paymentMethod,
                 )
               }
-              disabled={purchaseMode === "credit"}
+              disabled={Boolean(selectedDisbursement) || purchaseMode === "credit"}
             >
               <option value="cash">كاش</option>
               <option value="bank_transfer">مصرف</option>
@@ -1420,14 +1512,16 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
               type="number"
               className={input}
               value={
-                purchaseMode === "cash"
+                selectedDisbursement
+                  ? String(paid)
+                  : purchaseMode === "cash"
                   ? String(total || "")
                   : paidAmount
               }
               onChange={(event) =>
                 setPaidAmount(event.target.value)
               }
-              disabled={purchaseMode !== "mixed"}
+              disabled={Boolean(selectedDisbursement) || purchaseMode !== "mixed"}
             />
           </Field>
         </div>

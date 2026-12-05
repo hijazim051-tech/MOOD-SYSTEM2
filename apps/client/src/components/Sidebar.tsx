@@ -34,6 +34,7 @@ const items: MenuItem[] = [
   { key: "opening-stock", label: "📥 المخزون الافتتاحي", roles: ["owner", "admin", "manager"] },
   { key: "item-tracking", label: "🔎 تتبع الأصناف" },
   { key: "purchases", label: "💰 المشتريات" },
+  { key: "purchase-settlements", label: "صرف مشتريات وتسويات", roles: ["owner", "admin", "accountant"] },
   { key: "treasury", label: "💵 الرصيد الحالي", roles: ["owner", "admin", "manager", "accountant"] },
   { key: "purchase-invoices", label: "🧾 فواتير المشتريات" },
   { key: "order-returns", label: "↩️ مرتجعات الطلبات", roles: ["owner", "admin", "manager", "accountant"] },
