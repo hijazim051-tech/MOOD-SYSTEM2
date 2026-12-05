@@ -9,6 +9,7 @@ import {
 } from "react";
 import { supabase } from "./lib/supabase";
 import Inventory from "./pages/Inventory";
+import WebStore from "./pages/WebStore";
 import Settings from "./pages/Settings";
 import Sidebar, { getVisiblePages } from "./components/Sidebar";
 import MoodAssistant from "./components/MoodAssistant";
@@ -665,6 +666,7 @@ function App() {
         />
         <section className="app-page-shell">
         {page === "dashboard" && canOpenPage("dashboard") && <Dashboard />}
+        {page === "web-store" && (["owner","admin"].includes(userRole) || (userRole === "manager" && canViewAllBranches)) && <WebStore />}
         {page === "pos" && canOpenPage("pos") && <POS setPage={setPage} />}
         {page === "orders" && canOpenPage("orders") && (
           <Orders

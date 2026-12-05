@@ -23,6 +23,7 @@ const items: MenuItem[] = [
   { key: "tasks", label: "✅ المهام" },
   { key: "task-create", label: "➕ إنشاء مهمة", roles: ["owner", "admin", "manager"] },
   { key: "orders", label: "📋 الطلبات" },
+  { key: "web-store", label: "إدارة المتجر الإلكتروني", roles: ["owner", "admin", "manager"] },
   { key: "new-order", label: "➕ طلب جديد" },
   { key: "drafts", label: "📝 مسودات الطلبات" },
   { key: "ready-products", label: "🛍️ بيع العروض الجاهزة" },
@@ -151,6 +152,7 @@ export default function Sidebar({
         <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
           <ul className="space-y-2 text-base lg:text-lg">
             {getVisiblePages(userRole, allowedPages)
+              .filter(item => item.key !== "web-store" || userRole !== "manager" || canViewAllBranches)
               .map((item) => {
                 const active = page === item.key;
 
