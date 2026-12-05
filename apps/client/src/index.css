@@ -94,6 +94,12 @@ a,
 
 /* Professional responsive pass */
 html, body, #root { max-width: 100%; overflow-x: hidden; }
+.app-main { overflow-x: hidden; }
+
+@supports (overflow: clip) {
+  /* Keep horizontal clipping without creating nested vertical scroll containers. */
+  html, body, #root, .app-main, #root main.overflow-x-hidden { overflow-x: clip; }
+}
 .app-page-shell { min-width: 0; width: 100%; }
 @media (max-width: 640px) {
   .app-page-shell { padding-bottom: env(safe-area-inset-bottom, 12px); }
