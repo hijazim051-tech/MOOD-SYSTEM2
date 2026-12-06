@@ -1,3 +1,4 @@
+import DeliveryDriverPicker from "./DeliveryDriverPicker";
 
 export type PaymentData = {
   paymentMethod: "cash" | "bank" | "transfer" | "deposit" | "mixed";
@@ -23,6 +24,7 @@ export type PaymentData = {
     | "customer_paid";
 
   deliveryDriverName: string;
+  deliveryDriverBranchId?: string | null;
   deliveryAddress: string;
 
   /*
@@ -44,9 +46,10 @@ type Props = {
   onChange: (value: PaymentData) => void;
   mode?: "all" | "payment" | "delivery";
   onSkipDelivery?: () => void;
+  branchId?: string | null;
 };
 
-export default function PaymentSection({ value, onChange, mode = "all", onSkipDelivery }: Props) {
+export default function PaymentSection({ value, onChange, mode = "all", onSkipDelivery, branchId = null }: Props) {
   function update<K extends keyof PaymentData>(
     field: K,
     fieldValue: PaymentData[K]
@@ -129,6 +132,7 @@ export default function PaymentSection({ value, onChange, mode = "all", onSkipDe
         deliveryPaidCash: false,
         deliveryFee: 0,
         deliveryDriverName: "",
+        deliveryDriverBranchId: null,
         deliveryAddress: "",
         deliveryStatus: "pending",
         deliveryCompanyName: "",
@@ -140,8 +144,6 @@ export default function PaymentSection({ value, onChange, mode = "all", onSkipDe
       ...value,
       deliveryPaymentMethod: method,
       deliveryPaidCash: method === "cash",
-      deliveryStatus: "pending",
-      deliveryCompanyName: "",
     });
   }
 
@@ -287,7 +289,7 @@ export default function PaymentSection({ value, onChange, mode = "all", onSkipDe
           <div className="mb-4">
             <h3 className="text-xl font-bold">التوصيل</h3>
             <p className="mt-1 text-sm text-gray-500">
-              حدد هل الطلب يحتاج توصيلًا وهل قيمة التوصيل مدفوعة. بيانات المندوب تُدخل لاحقًا من صفحة الطلبات.
+              حدد التوصيل وحالة دفع الرسوم. تقدر تختار المندوب أو تضيف واحد من هنا.
             </p>
           </div>
 
@@ -342,8 +344,15 @@ export default function PaymentSection({ value, onChange, mode = "all", onSkipDe
           )}
 
           {value.deliveryPaymentMethod !== "none" && (
-            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-700">
-              بيانات المندوب ورقمه تُضاف لاحقًا من صفحة الطلبات عند استلامه للطلب.
+            <div className="mt-4">
+              <DeliveryDriverPicker key={branchId} branchId={branchId} name={value.deliveryDriverName}
+                onSelect={(driver) => onChange({
+                  ...value,
+                  deliveryDriverName: driver?.name || "",
+                  deliveryDriverBranchId: driver ? branchId : null,
+                  deliveryCompanyName: driver?.company_name || "",
+                  deliveryStatus: driver ? "assigned" : "pending",
+                })} />
             </div>
           )}
 

@@ -1,3 +1,5 @@
+import { getActiveDeliveryDrivers } from "../lib/deliveryDrivers";
+import DeliveryDriverPicker from "../components/orders/DeliveryDriverPicker";
 import ReservationShortages from "../components/orders/ReservationShortages";
 import { useEffect, useMemo, useState } from "react";
 import PrintDialog from "../components/printing/PrintDialog";
@@ -129,10 +131,9 @@ export default function Orders({
   setPage,
   userRole = "employee",
 }: Props) {
-  const { effectiveBranchId, selectedBranch } = useBranch();
+  const { branches, effectiveBranchId, selectedBranch } = useBranch();
   const [showShortages, setShowShortages] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [savedDrivers, setSavedDrivers] = useState<Array<{ name: string; phone: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
   const [deletingOrderId, setDeletingOrderId] = useState<number | null>(null);
@@ -159,23 +160,6 @@ export default function Orders({
     moneyStatus: "with_driver",
     notes: "",
   });
-  const driverDirectory = useMemo(() => {
-    const map = new Map<string, { name: string; phone: string }>();
-    for (const driver of savedDrivers) {
-      const name = driver.name.trim();
-      if (!name) continue;
-      map.set(name.toLowerCase(), { name, phone: driver.phone.trim() });
-    }
-    for (const order of orders) {
-      const name = order.deliveryDriverName.trim();
-      const phone = order.deliveryDriverPhone.trim();
-      if (!name) continue;
-      const key = name.toLowerCase();
-      if (!map.has(key)) map.set(key, { name, phone });
-    }
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, "ar"));
-  }, [orders, savedDrivers]);
-
   useEffect(() => {
     void loadOrders();
   }, [effectiveBranchId, selectedBranch?.code]);
@@ -337,26 +321,6 @@ export default function Orders({
 
       setOrders(formattedOrders);
 
-      let driversQuery = supabase
-        .from("delivery_drivers")
-        .select("name,phone,is_active,branch_id")
-        .eq("is_active", true)
-        .order("name");
-      if (effectiveBranchId) {
-        driversQuery =
-          selectedBranch?.code === "MAIN"
-            ? driversQuery.or(`branch_id.eq.${effectiveBranchId},branch_id.is.null`)
-            : driversQuery.eq("branch_id", effectiveBranchId);
-      }
-      const { data: driversData, error: driversError } = await driversQuery;
-      if (driversError) {
-        console.warn("تعذر تحميل المندوبين المحفوظين:", driversError.message);
-      } else {
-        setSavedDrivers((driversData || []).map((row: any) => ({
-          name: String(row.name || ""),
-          phone: String(row.phone || ""),
-        })));
-      }
     } catch (error: unknown) {
       alert(getErrorMessage(error));
     } finally {
@@ -632,13 +596,19 @@ export default function Orders({
 
     try {
       const now = new Date().toISOString();
+      const branch = branches.find((item) => driverOrder.branchId ? item.id === driverOrder.branchId : item.code === "MAIN");
+      let driverPhone = driverForm.driverPhone.trim();
+      if (!driverPhone && branch && driverName === driverOrder.deliveryDriverName) {
+        const directory = await getActiveDeliveryDrivers(branch.id, branch.code === "MAIN");
+        driverPhone = directory.find((item) => item.name === driverName)?.phone || "";
+      }
       const { error } = await supabase
         .from("orders")
         .update({
           status: "out_for_delivery",
           delivery_status: "out_for_delivery",
           delivery_driver_name: driverName,
-          delivery_driver_phone: driverForm.driverPhone.trim() || null,
+          delivery_driver_phone: driverPhone || null,
           handed_to_driver_at: now,
           driver_collection_amount: amount,
           driver_money_status: driverForm.moneyStatus,
@@ -1104,31 +1074,19 @@ export default function Orders({
           onClose={() => setDriverOrder(null)}
         >
           <div className="space-y-4">
-            <Field label="اسم المندوب *">
-              <input
-                className={inputClass}
-                value={driverForm.driverName}
-                list="mood-driver-directory"
-                onChange={(event) => {
-                  const name = event.target.value;
-                  const match = driverDirectory.find(
-                    (driver) => driver.name.toLowerCase() === name.trim().toLowerCase()
-                  );
-                  setDriverForm((current) => ({
-                    ...current,
-                    driverName: name,
-                    driverPhone: match?.phone || current.driverPhone,
-                  }));
-                }}
-                placeholder="اكتب أول حروف اسم المندوب"
-              />
-              <datalist id="mood-driver-directory">
-                {driverDirectory.map((driver) => (
-                  <option key={`${driver.name}-${driver.phone}`} value={driver.name}>
-                    {driver.phone}
-                  </option>
-                ))}
-              </datalist>
+            <DeliveryDriverPicker
+              branchId={driverOrder.branchId || branches.find((branch) => branch.code === "MAIN")?.id || null}
+              name={driverForm.driverName}
+              disabled={busyOrderId === driverOrder.id}
+              onSelect={(driver) => setDriverForm((current) => ({
+                ...current,
+                driverName: driver?.name || "",
+                driverPhone: driver?.phone || "",
+              }))}
+            />
+            <Field label="اسم المندوب">
+              <input className={inputClass} value={driverForm.driverName}
+                onChange={(event) => setDriverForm((current) => ({ ...current, driverName: event.target.value, driverPhone: "" }))} />
             </Field>
 
             <Field label="رقم هاتف المندوب">

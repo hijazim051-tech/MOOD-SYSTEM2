@@ -8,6 +8,7 @@ import type { NewOrderEntry } from "./newOrderDrafts";
 export type LoadedOrderForEdit = {
   orderId: number;
   orderNumber: string;
+  branchId: string | null;
   customer: CustomerInfoData;
   payment: PaymentData;
   entries: NewOrderEntry[];
@@ -21,6 +22,7 @@ export async function loadOrderForEdit(
     .select(`
       id,
       order_number,
+      branch_id,
       customer_name,
       customer_phone,
       recipient_phone,
@@ -350,6 +352,7 @@ export async function loadOrderForEdit(
   return {
     orderId: Number(data.id),
     orderNumber: String(data.order_number || data.id),
+    branchId: data.branch_id || null,
     customer,
     payment,
     entries,

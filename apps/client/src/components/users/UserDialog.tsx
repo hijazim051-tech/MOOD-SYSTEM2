@@ -13,6 +13,8 @@ type Props = {
   onClose: () => void;
   editingUser?: UserProfile | null;
   onSaved?: () => void;
+  employeeMode?: boolean;
+  defaultBranchId?: string | null;
 };
 
 type ManageUserResponse = {
@@ -26,6 +28,8 @@ export default function UserDialog({
   onClose,
   editingUser,
   onSaved,
+  employeeMode = false,
+  defaultBranchId,
 }: Props) {
   const [roles, setRoles] = useState<Role[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -38,6 +42,12 @@ export default function UserDialog({
   const [roleId, setRoleId] = useState("");
   const [branchId, setBranchId] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [jobTitle, setJobTitle] = useState("");
+  const [salary, setSalary] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [hireDate, setHireDate] = useState("");
+  const [notes, setNotes] = useState("");
 
   const isEditMode = !!editingUser;
 
@@ -46,7 +56,7 @@ export default function UserDialog({
       loadLists();
       fillForm();
     }
-  }, [open, editingUser]);
+  }, [open, editingUser, defaultBranchId]);
 
   async function loadLists() {
     setLoadingLists(true);
@@ -85,8 +95,14 @@ export default function UserDialog({
     setUsername("");
     setPassword("");
     setRoleId("");
-    setBranchId("");
+    setBranchId(defaultBranchId || "");
     setIsActive(true);
+    setJobTitle("");
+    setSalary("");
+    setPhone("");
+    setAddress("");
+    setHireDate("");
+    setNotes("");
   }
 
   function handleClose() {
@@ -109,11 +125,23 @@ export default function UserDialog({
           roleId,
           branchId,
           isActive,
+          employee: employeeMode ? {
+            jobTitle: jobTitle.trim(),
+            monthlySalary: Number(salary),
+            phone: phone.trim(),
+            address: address.trim(),
+            hireDate: hireDate || null,
+            notes: notes.trim(),
+          } : undefined,
         },
       },
     );
 
-    if (error) throw new Error(error.message || "فشل الاتصال بخدمة إدارة المستخدم");
+    if (error) {
+      const response = error.context;
+      const details = response instanceof Response ? await response.json().catch(() => null) : null;
+      throw new Error(details?.error || error.message || "فشل الاتصال بخدمة إدارة المستخدم");
+    }
     if (!data?.success) throw new Error(data?.error || data?.message || "فشل حفظ المستخدم");
   }
 
@@ -127,6 +155,11 @@ export default function UserDialog({
       !branchId
     ) {
       alert("عبّي كل البيانات");
+      return;
+    }
+
+    if (employeeMode && (!jobTitle.trim() || !/^\d+(\.\d{1,2})?$/.test(salary) || Number(salary) > 99999999.99)) {
+      alert("اكتب المسمى الوظيفي والراتب الشهري الصحيح.");
       return;
     }
 
@@ -147,7 +180,8 @@ export default function UserDialog({
       }
 
       await onSaved?.();
-      handleClose();
+      resetForm();
+      onClose();
     } catch (error: any) {
       alert(error.message || "حدث خطأ أثناء حفظ المستخدم");
     } finally {
@@ -160,12 +194,12 @@ export default function UserDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div
-        className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
         dir="rtl"
       >
         <div className="mb-6 flex items-center justify-between">
           <h2 className="text-2xl font-bold">
-            {isEditMode ? "تعديل المستخدم" : "إضافة مستخدم جديد"}
+            {employeeMode ? "إضافة موظف" : isEditMode ? "تعديل المستخدم" : "إضافة مستخدم جديد"}
           </h2>
 
           <button
@@ -221,7 +255,7 @@ export default function UserDialog({
             className="rounded-xl border p-3"
             disabled={loadingLists || saving}
           >
-            <option value="">اختر الدور</option>
+            <option value="">اختر صلاحية الدخول</option>
             {roles.map((role) => (
               <option key={role.id} value={role.id}>
                 {role.name}
@@ -254,6 +288,29 @@ export default function UserDialog({
           </label>
         </div>
 
+        {employeeMode && (
+          <div className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2">
+            <label>المسمى الوظيفي
+              <input className="mt-1 w-full rounded-xl border p-3" value={jobTitle} maxLength={120} disabled={saving} onChange={(e) => setJobTitle(e.target.value)} />
+            </label>
+            <label>الراتب الشهري (د.ل)
+              <input className="mt-1 w-full rounded-xl border p-3" type="number" min="0" max="99999999.99" step="0.01" value={salary} disabled={saving} onChange={(e) => setSalary(e.target.value)} />
+            </label>
+            <label>رقم الهاتف
+              <input className="mt-1 w-full rounded-xl border p-3" type="tel" value={phone} maxLength={40} disabled={saving} onChange={(e) => setPhone(e.target.value)} />
+            </label>
+            <label>العنوان
+              <input className="mt-1 w-full rounded-xl border p-3" value={address} maxLength={250} disabled={saving} onChange={(e) => setAddress(e.target.value)} />
+            </label>
+            <label>تاريخ المباشرة
+              <input className="mt-1 w-full rounded-xl border p-3" type="date" value={hireDate} disabled={saving} onChange={(e) => setHireDate(e.target.value)} />
+            </label>
+            <label>ملاحظات
+              <textarea className="mt-1 w-full rounded-xl border p-3" rows={2} value={notes} maxLength={1000} disabled={saving} onChange={(e) => setNotes(e.target.value)} />
+            </label>
+          </div>
+        )}
+
         <div className="mt-6 flex justify-end gap-3">
           <button
             type="button"
@@ -274,7 +331,7 @@ export default function UserDialog({
               ? "جاري الحفظ..."
               : isEditMode
                 ? "حفظ التعديل"
-                : "حفظ المستخدم"}
+                : employeeMode ? "حفظ الموظف" : "حفظ المستخدم"}
           </button>
         </div>
       </div>

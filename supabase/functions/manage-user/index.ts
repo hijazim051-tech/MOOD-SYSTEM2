@@ -14,6 +14,14 @@ type Payload = {
   roleId?: string;
   branchId?: string;
   isActive?: boolean;
+  employee?: {
+    jobTitle: string;
+    monthlySalary: number;
+    phone: string;
+    address: string;
+    hireDate: string | null;
+    notes: string;
+  };
 };
 
 Deno.serve(async (req) => {
@@ -37,7 +45,7 @@ Deno.serve(async (req) => {
 
     const { data: callerProfile, error: profileError } = await admin
       .from("user_profiles")
-      .select("role,is_owner,role_id,roles:role_id(name)")
+      .select("role,is_owner,is_active,role_id,roles:role_id(name)")
       .eq("id", callerData.user.id)
       .single();
     if (profileError) throw profileError;
@@ -46,7 +54,7 @@ Deno.serve(async (req) => {
       ? (callerProfile as any).roles[0]
       : (callerProfile as any).roles;
     const callerRole = String(roleRelation?.name || (callerProfile as any).role || "").toLowerCase();
-    if (!(callerProfile as any).is_owner && !["owner", "admin"].includes(callerRole)) {
+    if (!callerProfile.is_active || (!callerProfile.is_owner && !["owner", "admin"].includes(callerRole))) {
       throw new Error("هذه العملية للمالك أو المدير العام فقط");
     }
 
@@ -63,6 +71,21 @@ Deno.serve(async (req) => {
       const { data: roleRow, error: roleError } = await admin.from("roles").select("name").eq("id", body.roleId).single();
       if (roleError) throw roleError;
 
+      const employee = body.employee;
+      if (employee) {
+        if (typeof employee.jobTitle !== "string" || !employee.jobTitle.trim() || employee.jobTitle.length > 120 ||
+            !Number.isFinite(employee.monthlySalary) || employee.monthlySalary < 0 || employee.monthlySalary > 99999999.99 ||
+            Math.abs(employee.monthlySalary * 100 - Math.round(employee.monthlySalary * 100)) > 0.00001 ||
+            typeof employee.phone !== "string" || employee.phone.length > 40 ||
+            typeof employee.address !== "string" || employee.address.length > 250 ||
+            typeof employee.notes !== "string" || employee.notes.length > 1000 ||
+            (employee.hireDate !== null && (typeof employee.hireDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(employee.hireDate)))) {
+          throw new Error("بيانات الوظيفة أو الراتب غير صحيحة");
+        }
+        const { error: branchError } = await admin.from("branches").select("id").eq("id", body.branchId).eq("is_active", true).single();
+        if (branchError) throw new Error("اختر محلًا نشطًا");
+      }
+
       const { data: created, error: createError } = await admin.auth.admin.createUser({
         email: loginEmail,
         password: body.password,
@@ -71,7 +94,7 @@ Deno.serve(async (req) => {
       });
       if (createError || !created.user) throw createError || new Error("تعذر إنشاء الحساب");
 
-      const { error: insertError } = await admin.from("user_profiles").upsert({
+      const profile = {
         id: created.user.id,
         full_name: body.fullName.trim(),
         username,
@@ -81,10 +104,29 @@ Deno.serve(async (req) => {
         branch_id: body.branchId,
         is_active: body.isActive !== false,
         is_owner: String(roleRow.name || "").toLowerCase() === "owner",
-      });
+      };
+
+      const { error: insertError } = employee
+        ? await admin.rpc("save_new_employee_profile", {
+          p_profile: profile,
+          p_details: {
+            user_id: created.user.id,
+            job_title: employee.jobTitle.trim(),
+            monthly_salary: employee.monthlySalary,
+            phone: employee.phone.trim(),
+            address: employee.address.trim(),
+            hire_date: employee.hireDate,
+            notes: employee.notes.trim(),
+          },
+        })
+        : await admin.from("user_profiles").upsert(profile);
       if (insertError) {
-        await admin.auth.admin.deleteUser(created.user.id);
-        throw insertError;
+        const { error: cleanupError } = await admin.auth.admin.deleteUser(created.user.id);
+        if (cleanupError) {
+          console.error("Employee auth rollback failed", created.user.id, cleanupError);
+          throw new Error("تعذر إكمال الحفظ وحذف حساب الدخول المؤقت. راجع الحساب قبل إعادة المحاولة.");
+        }
+        throw new Error(insertError.message);
       }
       return json({ success: true, userId: created.user.id });
     }

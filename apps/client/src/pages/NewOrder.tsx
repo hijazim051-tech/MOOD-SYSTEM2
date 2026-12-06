@@ -107,7 +107,7 @@ export default function NewOrder({ offerEditor, onOfferDone }: {
   offerEditor?: OfferEditor | null;
   onOfferDone?: () => void;
 }) {
-  const { effectiveBranchId } = useBranch();
+  const { branches, effectiveBranchId } = useBranch();
   const [bouquetSizes, setBouquetSizes] = useState<BouquetSize[]>([]);
   const [boxVariants, setBoxVariants] = useState<BoxVariant[]>([]);
   const [materials, setMaterials] = useState<OrderMaterial[]>([]);
@@ -124,6 +124,8 @@ export default function NewOrder({ offerEditor, onOfferDone }: {
     useState<SuccessData | null>(null);
   const [editingOrderId, setEditingOrderId] =
     useState<number | null>(null);
+  const [editingBranchId, setEditingBranchId] = useState<string | null>(null);
+  const deliveryBranchId = editingOrderId ? editingBranchId || branches.find((branch) => branch.code === "MAIN")?.id || null : effectiveBranchId;
   const [editingOrderNumber, setEditingOrderNumber] =
     useState("");
   const [showReadyDialog, setShowReadyDialog] = useState(false);
@@ -247,6 +249,7 @@ export default function NewOrder({ offerEditor, onOfferDone }: {
         const loaded = await loadOrderForEdit(storedEditOrderId);
 
         setEditingOrderId(loaded.orderId);
+        setEditingBranchId(loaded.branchId);
         setEditingOrderNumber(loaded.orderNumber);
         setCustomer(loaded.customer);
         setPayment(loaded.payment);
@@ -601,6 +604,18 @@ export default function NewOrder({ offerEditor, onOfferDone }: {
 
   async function saveOrder() {
     if (offerEditor) return;
+    if (payment.deliveryDriverBranchId && payment.deliveryDriverBranchId !== deliveryBranchId) {
+      setPayment({
+        ...payment,
+        deliveryDriverName: "",
+        deliveryDriverBranchId: null,
+        deliveryCompanyName: "",
+        deliveryStatus: "pending",
+      });
+      setCurrentStep(3);
+      alert("المندوب المختار مسجل في محل آخر. اختر مندوب المحل الحالي.");
+      return;
+    }
     const errors = validateOrder();
 
     if (errors.length > 0) {
@@ -1021,7 +1036,7 @@ export default function NewOrder({ offerEditor, onOfferDone }: {
 
       {currentStep === 3 && (
         <section className="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
-          <PaymentSection value={payment} mode="delivery" onSkipDelivery={() => setCurrentStep(4)} onChange={(value) => { setPayment(value); setDraftSaved(false); }} />
+          <PaymentSection branchId={deliveryBranchId} value={payment} mode="delivery" onSkipDelivery={() => setCurrentStep(4)} onChange={(value) => { setPayment(value); setDraftSaved(false); }} />
           <div className="mt-5 flex justify-between gap-3"><button type="button" onClick={() => setCurrentStep(2)} className="rounded-xl bg-gray-100 px-6 py-3 font-black">السابق</button>{payment.deliveryPaymentMethod !== "none" && <button type="button" onClick={() => setCurrentStep(4)} className="rounded-xl bg-emerald-700 px-6 py-3 font-black text-white">التالي: الدفع</button>}</div>
         </section>
       )}

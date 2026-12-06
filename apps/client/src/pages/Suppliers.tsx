@@ -13,6 +13,7 @@ type Supplier = {
   notes: string;
   isActive: boolean;
   createdAt: string;
+  branchId: string | null;
 };
 
 type PurchaseInvoice = {
@@ -49,7 +50,8 @@ const inputClass =
   "w-full rounded-xl border border-gray-200 bg-white p-3 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100";
 
 export default function Suppliers() {
- const { effectiveBranchId, selectedBranch } = useBranch();
+  const { branches, canViewAllBranches, effectiveBranchId, selectedBranch } = useBranch();
+  const supplierBranches = canViewAllBranches ? branches : branches.filter((branch) => branch.id === effectiveBranchId);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [invoices, setInvoices] = useState<PurchaseInvoice[]>([]);
   const [payments, setPayments] = useState<SupplierPayment[]>([]);
@@ -222,6 +224,7 @@ export default function Suppliers() {
           notes: String(supplier.notes || ""),
           isActive: Boolean(supplier.is_active ?? true),
           createdAt: String(supplier.created_at || ""),
+          branchId: supplier.branch_id || null,
         }))
       );
 
@@ -524,7 +527,7 @@ export default function Suppliers() {
                     {supplier.name}
                   </button>
                   <p className="mt-1 text-xs text-gray-500">
-                    {[supplier.city, supplier.address]
+                    {[branches.find((branch) => branch.id === supplier.branchId)?.name, supplier.city, supplier.address]
                       .filter(Boolean)
                       .join(" - ") || "بدون عنوان"}
                   </p>
@@ -756,7 +759,8 @@ export default function Suppliers() {
       {showSupplierDialog && (
         <SupplierDialog
           supplier={editingSupplier}
-          branchId={effectiveBranchId}
+          branches={supplierBranches}
+          defaultBranchId={effectiveBranchId}
           onClose={() => {
             setShowSupplierDialog(false);
             setEditingSupplier(null);
@@ -772,7 +776,7 @@ export default function Suppliers() {
       {showPaymentDialog && selectedSupplier && (
         <PaymentDialog
           supplier={selectedSupplier}
-          branchId={effectiveBranchId}
+          branchId={selectedSupplier.branchId ?? branches.find((branch) => branch.code === "MAIN")?.id ?? null}
           onClose={() => setShowPaymentDialog(false)}
           onSaved={async () => {
             setShowPaymentDialog(false);
@@ -786,15 +790,18 @@ export default function Suppliers() {
 
 function SupplierDialog({
   supplier,
-  branchId,
+  branches,
+  defaultBranchId,
   onClose,
   onSaved,
 }: {
   supplier: Supplier | null;
-  branchId: string | null;
+  branches: { id: string; name: string }[];
+  defaultBranchId: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const [branchChoice, setBranchChoice] = useState(defaultBranchId ?? "");
   const [name, setName] = useState(supplier?.name || "");
   const [phone, setPhone] = useState(supplier?.phone || "");
   const [city, setCity] = useState(supplier?.city || "");
@@ -806,8 +813,9 @@ function SupplierDialog({
   const [saving, setSaving] = useState(false);
 
   async function save() {
-    if (!branchId) {
-      alert("اختر فرع محدد قبل حفظ المورد");
+    const targetBranches = branches.filter((branch) => branchChoice === "all" || branch.id === branchChoice);
+    if (!supplier && targetBranches.length === 0) {
+      alert("اختر المحل قبل حفظ المورد");
       return;
     }
 
@@ -825,12 +833,11 @@ function SupplierDialog({
       address: address.trim(),
       supplier_type: supplierType.trim() || "عام",
       notes: notes.trim(),
-      branch_id: branchId,
     };
 
     const query = supplier
       ? supabase.from("suppliers").update(payload).eq("id", supplier.id)
-      : supabase.from("suppliers").insert(payload);
+      : supabase.from("suppliers").insert(targetBranches.map((branch) => ({ ...payload, branch_id: branch.id })));
 
     const { error } = await query;
 
@@ -846,6 +853,18 @@ function SupplierDialog({
 
   return (
     <Modal title={supplier ? "تعديل المورد" : "إضافة مورد جديد"} onClose={onClose}>
+      {!supplier && (
+        <div className="mb-4">
+          <Field label="المحل">
+            <select className={inputClass} value={branchChoice} disabled={saving} onChange={(event) => setBranchChoice(event.target.value)}>
+              <option value="">اختر المحل</option>
+              {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+              {branches.length > 1 && <option value="all">{branches.length === 2 ? "الفرعين" : "كل الفروع"}</option>}
+            </select>
+          </Field>
+          {branchChoice === "all" && <p className="mt-1 text-sm text-gray-500">ينفتح للمورد حساب مستقل في كل محل.</p>}
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="اسم المورد">
           <input

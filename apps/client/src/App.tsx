@@ -706,7 +706,7 @@ function App() {
         {page === "growth-center" && canOpenPage("growth-center") && <GrowthCenter />}
         {page === "attendance" && canOpenPage("attendance") && <Attendance />}
         {page === "customers" && canOpenPage("customers") && <Customers />}
-        {page === "employees" && canOpenPage("employees") && <Employees />}
+        {page === "employees" && canOpenPage("employees") && <Employees userRole={userRole} />}
 
         {page === "activity-log" && canOpenPage("activity-log") &&
           (userRole === "owner" ||

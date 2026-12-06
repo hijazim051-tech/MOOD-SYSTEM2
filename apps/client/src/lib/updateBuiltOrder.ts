@@ -791,6 +791,7 @@ export async function updateBuiltOrder(input: {
       delivery_payment_method:
         payment.deliveryPaymentMethod,
       delivery_status: payment.deliveryStatus,
+      delivery_driver_name: payment.deliveryDriverName || null,
       delivery_company_name:
         payment.deliveryCompanyName || null,
 
