@@ -77,7 +77,16 @@ type AppNotification = {
 };
 
 function App() {
-  const [page, setPage] = useState("dashboard");
+  const [page, setCurrentPage] = useState("dashboard");
+  const pageHistory = useRef<string[]>([]);
+  const currentPage = useRef("dashboard");
+
+  function setPage(target: string) {
+    if (target === currentPage.current) return;
+    pageHistory.current.push(currentPage.current);
+    currentPage.current = target;
+    setCurrentPage(target);
+  }
   const [offerEditor, setOfferEditor] = useState<OfferEditor | null>(null);
   const [assistantUserId, setAssistantUserId] = useState<string | null>(null);
   const [assistantDraft, setAssistantDraft] = useState<{ draft: AssistantDraft; branchId: string; id: string } | null>(null);
@@ -98,6 +107,8 @@ function App() {
   const notificationsRef = useRef<HTMLDivElement | null>(null);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
   const notificationsInitializedRef = useRef(false);
+
+  useEffect(() => { window.scrollTo(0, 0); }, [page]);
 
   useEffect(() => {
     void checkUser();
@@ -259,6 +270,9 @@ function App() {
   }
 
   async function logout() {
+    pageHistory.current = [];
+    currentPage.current = "dashboard";
+    setCurrentPage("dashboard");
     setAssistantUserId(null);
     setOfferEditor(null);
     setAssistantDraft(null);
@@ -620,6 +634,21 @@ function App() {
   const canOpenPage = (pageKey: string) =>
     allowedPages === null || !PAGE_PERMISSION_KEYS.has(pageKey) || allowedPages.has(pageKey);
 
+  function goBack() {
+    const visiblePages = getVisiblePages(userRole, allowedPages);
+    const visibleKeys = new Set(visiblePages.map((item) => item.key));
+    let target = pageHistory.current.pop();
+    while (target && !visibleKeys.has(target)) target = pageHistory.current.pop();
+    target ??= visiblePages.find((item) => item.key !== page)?.key;
+    if (!target) return;
+    setOfferEditor(null);
+    setAssistantDraft(null);
+    setNotificationsOpen(false);
+    setMobileMenuOpen(false);
+    currentPage.current = target;
+    setCurrentPage(target);
+  }
+
   return (
     <BranchProvider userRole={userRole} userBranchId={userBranchId} canViewAllBranches={canViewAllBranches}>
     <div className="flex min-h-screen bg-gray-100">
@@ -647,6 +676,13 @@ function App() {
           logout={logout}
         />
 
+        <div className="px-3 pt-2 print:hidden">
+          <button type="button" onClick={goBack}
+            disabled={getVisiblePages(userRole, allowedPages).length < 2}
+            className="min-h-11 rounded-xl border bg-white px-4 font-bold text-gray-700 disabled:opacity-40">
+            <span aria-hidden="true">→</span> رجوع
+          </button>
+        </div>
         <BranchScopeBanner />
         <MoodAssistant
           userId={assistantUserId}
@@ -822,24 +858,24 @@ function BranchHeader({
 
   return (
     <div
-      className="sticky top-0 z-[9990] flex items-center justify-between gap-2 border-b bg-white p-2 shadow sm:p-3"
+      className="relative z-30 flex flex-wrap items-center justify-between gap-2 border-b bg-white p-2 shadow sm:p-3"
       style={{
         borderColor:
           "color-mix(in srgb, var(--branch-primary) 18%, transparent)",
       }}
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setMobileMenuOpen(true)}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl text-white shadow-sm lg:hidden"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl text-white shadow-sm xl:hidden"
           style={{ backgroundColor: primaryColor }}
           aria-label="فتح القائمة"
         >
           ☰
         </button>
 
-        <div className="hidden min-w-0 items-center gap-3 sm:flex">
+        <div className="hidden min-w-0 items-center gap-3 xl:flex">
           {selectedBranch?.logoUrl ? (
             <img
               src={selectedBranch.logoUrl}

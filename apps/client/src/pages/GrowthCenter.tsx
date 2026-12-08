@@ -26,7 +26,7 @@ type CustomerRow = {
 
 type BranchRow = { id: string; name: string };
 type UserRow = { id: string; full_name: string | null; branch_id: string | null };
-type AttendanceRow = { user_id: string; attendance_date: string; check_in_at: string | null; check_out_at: string | null; status: string | null };
+type AttendanceRow = { user_id: string; branch_id: string; record_type: "check_in" | "check_out"; created_at: string };
 
 type TabKey = "overview" | "crm" | "loyalty" | "branches" | "payroll" | "automation";
 
@@ -44,6 +44,7 @@ export default function GrowthCenter() {
   const [branches, setBranches] = useState<BranchRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerRow | null>(null);
@@ -58,24 +59,23 @@ export default function GrowthCenter() {
     try {
       const [o, c, b, u, a] = await Promise.all([
         supabase.from("orders").select("id,customer_name,customer_phone,total,profit,status,created_at,branch_id").order("created_at", { ascending: false }),
-        supabase.from("customers").select("id,name,phone,loyalty_points,rating,marketing_opt_in,birthday,anniversary,last_contact_at").order("updated_at", { ascending: false }),
+        supabase.from("customers").select("id,name,phone,loyalty_points,rating,marketing_opt_in,birthday,anniversary,last_contact_at").order("name"),
         supabase.from("branches").select("id,name").eq("is_active", true).order("name"),
         supabase.from("user_profiles").select("id,full_name,branch_id").eq("is_active", true).order("full_name"),
-        supabase.from("attendance_records").select("user_id,attendance_date,check_in_at,check_out_at,status").order("attendance_date", { ascending: false }).limit(2000),
+        supabase.from("attendance_records").select("user_id,branch_id,record_type,created_at").neq("validation_status", "rejected").order("created_at", { ascending: false }).limit(2000),
       ]);
-      if (o.error) throw o.error;
-      if (c.error) throw c.error;
-      if (b.error) throw b.error;
-      if (u.error) throw u.error;
-      if (a.error) throw a.error;
-      setOrders((o.data || []) as OrderRow[]);
-      setCustomers((c.data || []) as CustomerRow[]);
-      setBranches((b.data || []) as BranchRow[]);
-      setUsers((u.data || []) as UserRow[]);
-      setAttendance((a.data || []) as AttendanceRow[]);
+      const errors = [
+        ["المبيعات", o.error], ["العملاء", c.error], ["الفروع", b.error],
+        ["الموظفون", u.error], ["الحضور", a.error],
+      ] as const;
+      setLoadErrors(errors.flatMap(([label, error]) => error ? [`${label} · ${error.message}`] : []));
+      if (!o.error) setOrders((o.data || []) as OrderRow[]);
+      if (!c.error) setCustomers((c.data || []) as CustomerRow[]);
+      if (!b.error) setBranches((b.data || []) as BranchRow[]);
+      if (!u.error) setUsers((u.data || []) as UserRow[]);
+      if (!a.error) setAttendance((a.data || []) as AttendanceRow[]);
     } catch (error) {
-      console.error(error);
-      alert(error instanceof Error ? error.message : "تعذر تحميل مركز النمو");
+      setLoadErrors([error instanceof Error ? error.message : "تعذر الاتصال بقاعدة البيانات"]);
     } finally { setLoading(false); }
   }
 
@@ -116,14 +116,24 @@ export default function GrowthCenter() {
   }).sort((a,b) => b.sales - a.sales), [branches, activeOrders]);
 
   const payroll = useMemo(() => users.map(user => {
-    const rows = attendance.filter(a => a.user_id === user.id);
+    const rows = attendance.filter(a => a.user_id === user.id).reverse();
+    const openShifts = new Map<string, number>();
+    const days = new Set<string>();
     let minutes = 0;
-    for (const r of rows) {
-      if (!r.check_in_at || !r.check_out_at) continue;
-      const diff = (new Date(r.check_out_at).getTime() - new Date(r.check_in_at).getTime()) / 60000;
-      if (diff > 0 && diff < 1440) minutes += diff;
+    for (const row of rows) {
+      const time = new Date(row.created_at).getTime();
+      if (row.record_type === "check_in") {
+        days.add(dateKey(row.created_at));
+        openShifts.set(row.branch_id, time);
+        continue;
+      }
+      const start = openShifts.get(row.branch_id);
+      openShifts.delete(row.branch_id);
+      if (start === undefined) continue;
+      const duration = (time - start) / 60000;
+      if (duration > 0 && duration < 1440) minutes += duration;
     }
-    return { ...user, days: new Set(rows.map(r => r.attendance_date)).size, hours: minutes / 60 };
+    return { ...user, days: days.size, hours: minutes / 60 };
   }).sort((a,b) => b.hours - a.hours), [users, attendance]);
 
   async function applyPoints() {
@@ -153,6 +163,14 @@ export default function GrowthCenter() {
       <h1 className="text-3xl font-black">🚀 مركز النمو والتحليلات</h1>
       <p className="text-gray-500 mt-1">العملاء، الولاء، الفروع، الحضور، والتنبيهات الذكية في مكان واحد.</p>
     </div>
+
+    {loadErrors.length > 0 && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4">
+      <p className="font-bold">تعذر تحديث بعض بيانات مركز النمو. قد تكون الأرقام المعروضة ناقصة أو قديمة.</p>
+      <ul className="my-2 space-y-1 break-words text-sm">
+        {loadErrors.map(error => <li key={error}>{error}</li>)}
+      </ul>
+      <button type="button" className="rounded-lg border bg-white px-3 py-2" onClick={() => void loadAll()}>إعادة المحاولة</button>
+    </div>}
 
     <div className="flex flex-wrap gap-2">
       {tabs.map(([key,label]) => <button key={key} onClick={() => setTab(key)} className={`px-4 py-2 rounded-xl font-bold ${tab===key ? "bg-black text-white" : "bg-white border"}`}>{label}</button>)}

@@ -58,7 +58,7 @@ const items: MenuItem[] = [
   { key: "branches", label: "🏢 الفروع", roles: ["owner", "admin", "manager"] },
   { key: "users", label: "🛡️ المستخدمون والصلاحيات", roles: ["owner", "admin"] },
   { key: "reports", label: "📊 التقارير", roles: ["owner", "admin", "manager", "accountant"] },
-  { key: "advanced-operations", label: "🧰 العمليات المتقدمة", roles: ["owner", "admin"] },
+  { key: "advanced-operations", label: "النقل بين المحلات", roles: ["owner", "admin"] },
   { key: "growth-center", label: "📈 مركز النمو", roles: ["owner", "admin", "manager"] },
   { key: "settings", label: "⚙️ الإعدادات" },
 ];
@@ -99,13 +99,13 @@ export default function Sidebar({
           type="button"
           aria-label="إغلاق القائمة"
           onClick={onCloseMobile}
-          className="fixed inset-0 z-[9997] bg-black/45 lg:hidden"
+          className="fixed inset-0 z-[9997] bg-black/45 xl:hidden"
         />
       )}
 
       <aside
         dir="rtl"
-        className={`fixed inset-y-0 right-0 z-[9998] flex w-[86vw] max-w-72 flex-col p-4 text-white shadow-2xl transition-transform duration-200 lg:sticky lg:top-0 lg:z-20 lg:h-screen lg:w-64 lg:translate-x-0 lg:p-6 lg:shadow-none ${
+        className={`fixed inset-y-0 right-0 z-[9998] flex w-[86vw] max-w-72 flex-col p-4 text-white shadow-2xl transition-transform duration-200 xl:sticky xl:top-0 xl:z-20 xl:h-[100dvh] xl:w-64 xl:translate-x-0 xl:p-6 xl:shadow-none ${
           mobileOpen ? "translate-x-0" : "translate-x-full"
         }`}
         style={{
@@ -113,7 +113,7 @@ export default function Sidebar({
             "linear-gradient(to bottom, color-mix(in srgb, var(--branch-primary) 100%, black), color-mix(in srgb, var(--branch-primary) 86%, black))",
         }}
       >
-        <div className="mb-5 flex items-center justify-between gap-3 lg:mb-8">
+        <div className="mb-5 flex items-center justify-between gap-3 xl:mb-8">
           <div className="flex min-w-0 items-center gap-3">
             {selectedBranch?.logoUrl ? (
               <img
@@ -128,7 +128,7 @@ export default function Sidebar({
             )}
 
             <div className="min-w-0">
-              <h1 className="truncate text-2xl font-black tracking-wide lg:text-3xl">
+              <h1 className="truncate text-2xl font-black tracking-wide xl:text-3xl">
                 {displayName}
               </h1>
               {selectedBranch?.code && (
@@ -142,7 +142,7 @@ export default function Sidebar({
           <button
             type="button"
             onClick={onCloseMobile}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-xl lg:hidden"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-xl xl:hidden"
             aria-label="إغلاق القائمة"
           >
             ✕
@@ -150,7 +150,7 @@ export default function Sidebar({
         </div>
 
         <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
-          <ul className="space-y-2 text-base lg:text-lg">
+          <ul className="space-y-2 text-base xl:text-lg">
             {getVisiblePages(userRole, allowedPages)
               .filter(item => item.key !== "web-store" || userRole !== "manager" || canViewAllBranches)
               .map((item) => {

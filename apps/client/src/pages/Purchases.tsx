@@ -451,12 +451,6 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
 
       setSuppliers(
         (supplierResult.data || [])
-          .filter(
-            (row: any) =>
-              !effectiveBranchId ||
-              String(row.branch_id || "") === effectiveBranchId ||
-              (selectedBranch?.code === "MAIN" && !row.branch_id),
-          )
           .map((row: any) => ({
             id: String(row.id),
             name: String(row.name || ""),
@@ -701,7 +695,6 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
   }
 
   async function createSupplier() {
-    if (!effectiveBranchId) return alert("اختر فرع");
     if (!newSupplierName.trim()) return alert("اسم المورد مطلوب");
 
     try {
@@ -712,7 +705,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
           phone: newSupplierPhone.trim(),
           supplier_type: "عام",
           is_active: true,
-          branch_id: effectiveBranchId,
+          branch_id: null,
         })
         .select("id,name,phone")
         .single();

@@ -13,11 +13,11 @@ type Supplier = {
   notes: string;
   isActive: boolean;
   createdAt: string;
-  branchId: string | null;
 };
 
 type PurchaseInvoice = {
   id: string;
+  branchId: string | null;
   supplierId: string;
   invoiceNo: string;
   invoiceDate: string;
@@ -29,6 +29,7 @@ type PurchaseInvoice = {
 
 type SupplierPayment = {
   id: string;
+  branchId: string | null;
   supplierId: string;
   amount: number;
   paymentDate: string;
@@ -50,8 +51,7 @@ const inputClass =
   "w-full rounded-xl border border-gray-200 bg-white p-3 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100";
 
 export default function Suppliers() {
-  const { branches, canViewAllBranches, effectiveBranchId, selectedBranch } = useBranch();
-  const supplierBranches = canViewAllBranches ? branches : branches.filter((branch) => branch.id === effectiveBranchId);
+  const { branches, effectiveBranchId, selectedBranch } = useBranch();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [invoices, setInvoices] = useState<PurchaseInvoice[]>([]);
   const [payments, setPayments] = useState<SupplierPayment[]>([]);
@@ -210,7 +210,7 @@ export default function Suppliers() {
       if (paymentsResult.error) throw paymentsResult.error;
 
       const belongsToBranch = (x: any) => !effectiveBranchId || String(x.branch_id || "") === effectiveBranchId || (selectedBranch?.code === "MAIN" && !x.branch_id);
-      const scopedSuppliers = (suppliersResult.data || []).filter(belongsToBranch);
+      const scopedSuppliers = suppliersResult.data || [];
       const scopedInvoices = (invoicesResult.data || []).filter(belongsToBranch);
       const scopedPayments = (paymentsResult.data || []).filter(belongsToBranch);
       setSuppliers(
@@ -224,13 +224,13 @@ export default function Suppliers() {
           notes: String(supplier.notes || ""),
           isActive: Boolean(supplier.is_active ?? true),
           createdAt: String(supplier.created_at || ""),
-          branchId: supplier.branch_id || null,
         }))
       );
 
       setInvoices(
         scopedInvoices.map((invoice: any) => ({
           id: String(invoice.id),
+          branchId: invoice.branch_id ?? null,
           supplierId: String(invoice.supplier_id || ""),
           invoiceNo: String(invoice.invoice_no || ""),
           invoiceDate: String(invoice.invoice_date || ""),
@@ -244,6 +244,7 @@ export default function Suppliers() {
       setPayments(
         scopedPayments.map((payment: any) => ({
           id: String(payment.id),
+          branchId: payment.branch_id ?? null,
           supplierId: String(payment.supplier_id || ""),
           amount: Number(payment.amount || 0),
           paymentDate: String(payment.payment_date || ""),
@@ -527,7 +528,7 @@ export default function Suppliers() {
                     {supplier.name}
                   </button>
                   <p className="mt-1 text-xs text-gray-500">
-                    {[branches.find((branch) => branch.id === supplier.branchId)?.name, supplier.city, supplier.address]
+                    {[supplier.city, supplier.address]
                       .filter(Boolean)
                       .join(" - ") || "بدون عنوان"}
                   </p>
@@ -759,8 +760,6 @@ export default function Suppliers() {
       {showSupplierDialog && (
         <SupplierDialog
           supplier={editingSupplier}
-          branches={supplierBranches}
-          defaultBranchId={effectiveBranchId}
           onClose={() => {
             setShowSupplierDialog(false);
             setEditingSupplier(null);
@@ -776,7 +775,16 @@ export default function Suppliers() {
       {showPaymentDialog && selectedSupplier && (
         <PaymentDialog
           supplier={selectedSupplier}
-          branchId={selectedSupplier.branchId ?? branches.find((branch) => branch.code === "MAIN")?.id ?? null}
+          branches={branches}
+          initialBranchId={effectiveBranchId}
+          balances={new Map(branches.map(branch => {
+            const matches = (row: PurchaseInvoice | SupplierPayment) =>
+              row.supplierId === selectedSupplier.id &&
+              (row.branchId === branch.id || (branch.code === "MAIN" && !row.branchId));
+            const due = invoices.filter(matches).reduce((sum, invoice) => sum + invoice.remainingAmount, 0);
+            const paid = payments.filter(matches).reduce((sum, payment) => sum + payment.amount, 0);
+            return [branch.id, Math.max(Math.round((due - paid) * 100) / 100, 0)];
+          }))}
           onClose={() => setShowPaymentDialog(false)}
           onSaved={async () => {
             setShowPaymentDialog(false);
@@ -790,18 +798,13 @@ export default function Suppliers() {
 
 function SupplierDialog({
   supplier,
-  branches,
-  defaultBranchId,
   onClose,
   onSaved,
 }: {
   supplier: Supplier | null;
-  branches: { id: string; name: string }[];
-  defaultBranchId: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [branchChoice, setBranchChoice] = useState(defaultBranchId ?? "");
   const [name, setName] = useState(supplier?.name || "");
   const [phone, setPhone] = useState(supplier?.phone || "");
   const [city, setCity] = useState(supplier?.city || "");
@@ -811,19 +814,15 @@ function SupplierDialog({
   );
   const [notes, setNotes] = useState(supplier?.notes || "");
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   async function save() {
-    const targetBranches = branches.filter((branch) => branchChoice === "all" || branch.id === branchChoice);
-    if (!supplier && targetBranches.length === 0) {
-      alert("اختر المحل قبل حفظ المورد");
-      return;
-    }
-
     if (!name.trim()) {
-      alert("اسم المورد مطلوب");
+      setSaveError("اسم المورد مطلوب");
       return;
     }
 
+    setSaveError("");
     setSaving(true);
 
     const payload = {
@@ -833,38 +832,27 @@ function SupplierDialog({
       address: address.trim(),
       supplier_type: supplierType.trim() || "عام",
       notes: notes.trim(),
+      branch_id: null,
     };
 
     const query = supplier
-      ? supabase.from("suppliers").update(payload).eq("id", supplier.id)
-      : supabase.from("suppliers").insert(targetBranches.map((branch) => ({ ...payload, branch_id: branch.id })));
+      ? supabase.from("suppliers").update(payload).eq("id", supplier.id).select("id").single()
+      : supabase.from("suppliers").insert({ ...payload, is_active: true });
 
-    const { error } = await query;
-
-    setSaving(false);
-
-    if (error) {
-      alert(error.message);
-      return;
+    try {
+      const { error } = await query;
+      if (error) throw error;
+      onSaved();
+    } catch (error) {
+      setSaveError(`تعذر حفظ المورد · ${getErrorMessage(error)}`);
+    } finally {
+      setSaving(false);
     }
-
-    onSaved();
   }
 
   return (
     <Modal title={supplier ? "تعديل المورد" : "إضافة مورد جديد"} onClose={onClose}>
-      {!supplier && (
-        <div className="mb-4">
-          <Field label="المحل">
-            <select className={inputClass} value={branchChoice} disabled={saving} onChange={(event) => setBranchChoice(event.target.value)}>
-              <option value="">اختر المحل</option>
-              {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-              {branches.length > 1 && <option value="all">{branches.length === 2 ? "الفرعين" : "كل الفروع"}</option>}
-            </select>
-          </Field>
-          {branchChoice === "all" && <p className="mt-1 text-sm text-gray-500">ينفتح للمورد حساب مستقل في كل محل.</p>}
-        </div>
-      )}
+      {saveError && <p role="alert" className="mb-3 break-words rounded-lg bg-red-50 p-3 text-red-800">{saveError}</p>}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="اسم المورد">
           <input
@@ -932,18 +920,22 @@ function SupplierDialog({
 
 function PaymentDialog({
   supplier,
-  branchId,
+  branches,
+  initialBranchId,
+  balances,
   onClose,
   onSaved,
 }: {
   supplier: SupplierSummary;
-  branchId: string | null;
+  branches: { id: string; name: string }[];
+  initialBranchId: string | null;
+  balances: Map<string, number>;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [amount, setAmount] = useState(
-    supplier.balance > 0 ? String(supplier.balance) : ""
-  );
+  const [branchId, setBranchId] = useState(initialBranchId ?? "");
+  const balance = balances.get(branchId) ?? 0;
+  const [amount, setAmount] = useState(balance > 0 ? String(balance) : "");
   const [paymentDate, setPaymentDate] = useState(today());
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [notes, setNotes] = useState("");
@@ -955,7 +947,7 @@ function PaymentDialog({
       return;
     }
 
-    if (supplier.balance <= 0) {
+    if (balance <= 0) {
       alert("حساب المورد مسدد ولا يوجد رصيد متبقي");
       return;
     }
@@ -967,7 +959,7 @@ function PaymentDialog({
       return;
     }
 
-    if (numericAmount > supplier.balance) {
+    if (numericAmount > balance) {
       alert("قيمة الدفعة لا يمكن أن تكون أكبر من الرصيد المتبقي");
       return;
     }
@@ -995,10 +987,20 @@ function PaymentDialog({
 
   return (
     <Modal title={`دفعة للمورد: ${supplier.name}`} onClose={onClose}>
+      <Field label="المحل اللي يسدد الدفعة">
+        <select className={inputClass} value={branchId} onChange={(event) => {
+          setBranchId(event.target.value);
+          const due = balances.get(event.target.value) ?? 0;
+          setAmount(due > 0 ? String(due) : "");
+        }}>
+          <option value="">اختر المحل</option>
+          {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+        </select>
+      </Field>
       <div className="mb-5 rounded-xl bg-red-50 p-4">
         <p className="text-sm text-gray-500">الرصيد الحالي</p>
         <p className="mt-1 text-2xl font-bold text-red-700">
-          {money(supplier.balance)}
+          {money(balance)}
         </p>
       </div>
 
