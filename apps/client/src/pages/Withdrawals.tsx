@@ -1,5 +1,104 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { tripoliDate } from "../lib/payrollDate";
 import { supabase } from "../lib/supabase";
 import { useBranch } from "../context/BranchContext";
-type Row={id:string;amount:number;reason:string;createdAt:string;status:string;employeeName:string};
-export default function Withdrawals(){const {effectiveBranchId}=useBranch();const [rows,setRows]=useState<Row[]>([]),[amount,setAmount]=useState(""),[reason,setReason]=useState(""),[method,setMethod]=useState<"cash"|"bank">("cash"),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);useEffect(()=>{void load()},[effectiveBranchId]);async function load(){setLoading(true);try{let q=supabase.from("employee_withdrawals").select("id,amount,reason,status,created_at,user_id,branch_id").order("created_at",{ascending:false});if(effectiveBranchId)q=q.eq("branch_id",effectiveBranchId);const {data,error}=await q;if(error)throw error;const userIds=[...new Set((data||[]).map((x:any)=>x.user_id).filter(Boolean))];const profiles=userIds.length?await supabase.from("user_profiles").select("id,full_name,username").in("id",userIds):{data:[],error:null};if(profiles.error)console.warn(profiles.error.message);const names=new Map((profiles.data||[]).map((p:any)=>[String(p.id),String(p.full_name||p.username||"موظف")]));setRows((data||[]).map((x:any)=>({id:String(x.id),amount:Number(x.amount||0),reason:String(x.reason||""),createdAt:String(x.created_at||""),status:String(x.status||"approved"),employeeName:names.get(String(x.user_id))||"موظف"})));}catch(error){alert(error instanceof Error?error.message:"تعذر تحميل المسحوبات");}finally{setLoading(false)}}async function save(){const value=Number(amount);if(!(value>0))return alert("اكتب مبلغ صحيح");if(!effectiveBranchId)return alert("اختر فرعًا محددًا");setBusy(true);try{const {data:{user}}=await supabase.auth.getUser();if(!user)throw new Error("المستخدم غير مسجل الدخول");const {error}=await supabase.from("employee_withdrawals").insert({user_id:user.id,branch_id:effectiveBranchId,amount:value,reason:reason.trim()||null,status:"approved",payment_method:method});if(error)throw error;setAmount("");setReason("");await load();}catch(error){alert(error instanceof Error?error.message:"تعذر تسجيل المسحوب");}finally{setBusy(false)}}const total=useMemo(()=>rows.filter(x=>x.status==="approved").reduce((s,x)=>s+x.amount,0),[rows]);return <div dir="rtl" className="space-y-5 p-3 sm:p-6 lg:p-8"><header><h1 className="text-2xl font-black sm:text-3xl">مسحوبات الموظفين</h1><p className="mt-1 text-sm text-gray-500">كل مسحوب يُسجل باسم المستخدم الحالي والفرع المحدد.</p></header><div className="rounded-2xl bg-emerald-50 p-4 font-black text-emerald-800">إجمالي المسحوبات المعتمدة: {total.toFixed(2)} د.ل</div><section className="rounded-2xl bg-white p-4 shadow-sm"><div className="grid gap-3 sm:grid-cols-2"><input type="number" className="rounded-xl border p-3" placeholder="المبلغ" value={amount} onChange={e=>setAmount(e.target.value)}/><input className="rounded-xl border p-3" placeholder="سبب المسحوب" value={reason} onChange={e=>setReason(e.target.value)}/><select className="rounded-xl border p-3" value={method} onChange={e=>setMethod(e.target.value as "cash"|"bank")}><option value="cash">كاش</option><option value="bank">مصرف</option></select></div><button disabled={busy} onClick={()=>void save()} className="mt-3 w-full rounded-xl bg-emerald-700 p-3 font-bold text-white sm:w-auto">{busy?"جاري الحفظ...":"تسجيل المسحوب"}</button></section>{loading?<div className="p-6 text-center">جاري التحميل...</div>:<section className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{rows.map(x=><article key={x.id} className="rounded-2xl bg-white p-4 shadow-sm"><div className="flex justify-between gap-3"><strong>{x.employeeName}</strong><strong className="text-red-700">{x.amount.toFixed(2)} د.ل</strong></div><p className="mt-2 text-sm text-gray-600">{x.reason||"بدون سبب"}</p><p className="mt-2 text-xs text-gray-400">{new Date(x.createdAt).toLocaleString("ar-LY")}</p></article>)}</section>}</div>}
+
+type Employee = { id: string; name: string };
+type Withdrawal = { id: string; user_id: string | null; amount: number; reason: string | null; created_at: string; status: string; payroll_month: string | null };
+const input = "mt-1 min-h-11 w-full rounded-xl border bg-white p-2";
+
+export default function Withdrawals() {
+  const { effectiveBranchId } = useBranch();
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [rows, setRows] = useState<Withdrawal[]>([]);
+  const [employee, setEmployee] = useState("");
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [payrollMonth, setPayrollMonth] = useState(tripoliDate().slice(0, 7));
+  const [method, setMethod] = useState("cash");
+  const [errorText, setErrorText] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [revision, refresh] = useState(0);
+  const pending = useRef<{ key: string; id: string } | null>(null);
+  const branch = useRef(effectiveBranchId);
+  branch.current = effectiveBranchId;
+
+  useEffect(() => {
+    let active = true;
+    setEmployees([]);
+    setRows([]);
+    setEmployee("");
+    setErrorText("");
+    if (!effectiveBranchId) return;
+    void Promise.all([
+      supabase.rpc("get_withdrawal_employees", { p_branch: effectiveBranchId }),
+      supabase.from("employee_withdrawals").select("id,user_id,amount,reason,created_at,status,payroll_month")
+        .eq("branch_id", effectiveBranchId).order("created_at", { ascending: false }).limit(100),
+    ]).then(([people, history]) => {
+      if (!active) return;
+      setEmployees(people.data ?? []);
+      setRows(history.data ?? []);
+      setErrorText(people.error?.message || history.error?.message || "");
+    });
+    return () => { active = false; };
+  }, [effectiveBranchId, revision]);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving || !payrollMonth || !effectiveBranchId || !employees.some(person => person.id === employee)) return;
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0) return setErrorText("اكتب مبلغًا أكبر من صفر");
+    const person = employees.find(row => row.id === employee);
+    if (!window.confirm(`تسجيل مسحوب بقيمة ${value.toFixed(2)} د.ل باسم ${person?.name} وخصمه من مرتب ${payrollMonth}؟`)) return;
+    const key = JSON.stringify([effectiveBranchId, employee, value, method, reason.trim(), payrollMonth]);
+    if (pending.current?.key !== key) pending.current = { key, id: crypto.randomUUID() };
+    setErrorText("");
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc("record_employee_withdrawal", {
+        p_request: pending.current.id, p_branch: effectiveBranchId, p_employee: employee,
+        p_amount: value, p_method: method, p_reason: reason.trim(), p_payroll_month: `${payrollMonth}-01`,
+      });
+      if (branch.current !== effectiveBranchId) return;
+      if (error) return setErrorText(error.message);
+      pending.current = null;
+      setAmount("");
+      setReason("");
+      refresh(value => value + 1);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div dir="rtl" className="space-y-5 p-3 sm:p-6 lg:p-8">
+    <h1 className="text-2xl font-black">مسحوبات الموظفين</h1>
+    {!effectiveBranchId && <p className="rounded-xl bg-amber-50 p-4">اختر محلًا من الشريط العلوي لتسجيل المسحوب.</p>}
+    {errorText && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{errorText}</p>}
+    <form onSubmit={submit} className="rounded-2xl bg-white p-4 shadow-sm">
+      <fieldset disabled={saving || !employees.length} className="grid gap-3 sm:grid-cols-2">
+        <label>الموظف<select required className={input} value={employee} onChange={e => setEmployee(e.target.value)}>
+          <option value="">اختر الموظف</option>
+          {employees.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+        </select></label>
+        <label>المبلغ بالدينار<input required type="number" min="0.01" step="0.01" className={input} value={amount} onChange={e => setAmount(e.target.value)} /></label>
+        <label>طريقة الصرف<select className={input} value={method} onChange={e => setMethod(e.target.value)}>
+          <option value="cash">كاش</option><option value="bank">مصرف</option>
+        </select></label>
+        <label>شهر الخصم<input required type="month" className={input} value={payrollMonth} onChange={e => setPayrollMonth(e.target.value)} /></label>
+        <label>السبب<input maxLength={500} className={input} value={reason} onChange={e => setReason(e.target.value)} /></label>
+        <button className="rounded-xl bg-emerald-700 p-3 font-bold text-white disabled:opacity-50">{saving ? "جاري الحفظ…" : "تسجيل المسحوب"}</button>
+      </fieldset>
+    </form>
+    <section className="space-y-2">
+      <h2 className="text-lg font-bold">آخر المسحوبات</h2>
+      {rows.map(row => <article key={row.id} className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4">
+        <strong>{employees.find(person => person.id === row.user_id)?.name || "موظف غير نشط أو منقول"}</strong>
+        <span>{Number(row.amount).toFixed(2)} د.ل</span>
+        <time>{new Date(row.created_at).toLocaleString("ar-LY", { timeZone: "Africa/Tripoli" })}</time>
+        <span>{row.status === "approved" ? "معتمد" : row.status === "pending" ? "بانتظار الاعتماد" : "مرفوض"}</span>
+        <span>مرتب {row.payroll_month?.slice(0, 7) ?? new Intl.DateTimeFormat("en-CA", {timeZone:"Africa/Tripoli",year:"numeric",month:"2-digit"}).format(new Date(row.created_at))}</span>
+        {row.reason && <span className="w-full text-gray-600">{row.reason}</span>}
+      </article>)}
+    </section>
+  </div>;
+}

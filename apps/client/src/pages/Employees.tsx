@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import EmployeePayroll from "../components/EmployeePayroll";
 import UserDialog from "../components/users/UserDialog";
 import { useBranch } from "../context/BranchContext";
 import { supabase } from "../lib/supabase";
@@ -17,6 +18,8 @@ type EmployeeDetails = {
 type Employee = {
   id: string;
   name: string;
+  email: string | null;
+  username: string | null;
   role: string;
   branch: string;
   active: boolean;
@@ -32,6 +35,7 @@ export default function Employees({ userRole }: { userRole: string }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [errorText, setErrorText] = useState("");
+  const [expanded, setExpanded] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [revision, setRevision] = useState(0);
 
@@ -69,6 +73,8 @@ export default function Employees({ userRole }: { userRole: string }) {
         setRows(users.map((user) => ({
           id: user.id,
           name: user.full_name || user.username || user.email || "موظف",
+          email: user.email,
+          username: user.username,
           role: user.roles?.name || "employee",
           branch: user.branches?.name || "غير محدد",
           active: user.is_active,
@@ -118,10 +124,13 @@ export default function Employees({ userRole }: { userRole: string }) {
         <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {!filtered.length && <p className="p-4 text-gray-600">لا يوجد موظفون مطابقون.</p>}
           {filtered.map((employee) => (
-            <article key={employee.id} className="rounded-2xl bg-white p-4 shadow-sm">
+            <article key={employee.id} className={`rounded-2xl bg-white p-4 shadow-sm ${expanded === employee.id ? "md:col-span-2 xl:col-span-3" : ""}`}>
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-black">{employee.name}</h2>
+                  <h2 className="text-lg font-black">
+                    <button type="button" aria-expanded={expanded === employee.id} className="text-right underline decoration-emerald-500"
+                      onClick={() => setExpanded(expanded === employee.id ? "" : employee.id)}>{employee.name}</button>
+                  </h2>
                   <p className="text-sm text-gray-600">{employee.details?.job_title || employee.role} · {employee.branch}</p>
                 </div>
                 <span className={`rounded-full px-3 py-1 text-xs font-bold ${employee.active ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>{employee.active ? "نشط" : "موقوف"}</span>
@@ -130,19 +139,22 @@ export default function Employees({ userRole }: { userRole: string }) {
                 <div className="rounded-xl bg-red-50 p-3">الغياب <strong>{employee.absences} يوم</strong></div>
                 <div className="rounded-xl bg-amber-50 p-3">المسحوبات <strong>{employee.withdrawals.toFixed(2)} د.ل</strong></div>
               </div>
-              {employee.details && (
-                <details className="mt-3 border-t pt-3 text-sm">
+              {expanded === employee.id && canManage && (
+                <details open className="mt-3 border-t pt-3 text-sm">
                   <summary className="cursor-pointer font-bold">بيانات الموظف</summary>
                   <dl className="mt-2 grid grid-cols-2 gap-2">
-                    <dt>الراتب الشهري</dt><dd>{Number(employee.details.monthly_salary).toFixed(2)} د.ل</dd>
+                    <dt>الراتب الشهري</dt><dd>{employee.details ? `${Number(employee.details.monthly_salary).toFixed(2)} د.ل` : "غير محدد"}</dd>
+                    <dt>اسم المستخدم</dt><dd className="break-words">{employee.username || "—"}</dd>
+                    <dt>البريد الإلكتروني</dt><dd className="break-words">{employee.email || "—"}</dd>
                     <dt>صلاحية الدخول</dt><dd>{employee.role}</dd>
-                    <dt>الهاتف</dt><dd>{employee.details.phone || "—"}</dd>
-                    <dt>العنوان</dt><dd className="break-words">{employee.details.address || "—"}</dd>
-                    <dt>تاريخ المباشرة</dt><dd>{employee.details.hire_date || "—"}</dd>
-                    <dt>ملاحظات</dt><dd className="break-words">{employee.details.notes || "—"}</dd>
+                    <dt>الهاتف</dt><dd>{employee.details?.phone || "—"}</dd>
+                    <dt>العنوان</dt><dd className="break-words">{employee.details?.address || "—"}</dd>
+                    <dt>تاريخ المباشرة</dt><dd>{employee.details?.hire_date || "—"}</dd>
+                    <dt>ملاحظات</dt><dd className="break-words">{employee.details?.notes || "—"}</dd>
                   </dl>
                 </details>
               )}
+              {expanded === employee.id && canManage && <EmployeePayroll key={employee.id} employeeId={employee.id} />}
             </article>
           ))}
         </section>

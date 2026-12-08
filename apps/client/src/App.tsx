@@ -47,6 +47,7 @@ import Attendance from "./pages/Attendance";
 import PurchaseInvoices from "./pages/PurchaseInvoices";
 import AdvancedOperations from "./pages/AdvancedOperations";
 import GrowthCenter from "./pages/GrowthCenter";
+import PayrollRules from "./pages/PayrollRules";
 import WhatsAppLogs from "./pages/WhatsAppLogs";
 import WhatsAppCampaigns from "./pages/WhatsAppCampaigns";
 import DailyClosing from "./pages/DailyClosing";
@@ -771,7 +772,8 @@ function App() {
           key={assistantDraft?.draft.kind === "task" ? assistantDraft.id : "task-create"}
           assistantRequest={assistantDraft?.draft.kind === "task" ? { draft: assistantDraft.draft, branchId: assistantDraft.branchId } : undefined} />}
         {page === "trash" && canOpenPage("trash") && <Trash />}
-        {page === "withdrawals" && canOpenPage("withdrawals") && <Withdrawals />}
+        {page === "withdrawals" && ["owner","admin","manager","accountant"].includes(userRole) && canOpenPage("withdrawals") && <Withdrawals />}
+        {page === "payroll-rules" && ["owner","admin"].includes(userRole) && <PayrollRules />}
         {page === "settings" && canOpenPage("settings") && <Settings />}
         </section>
       </main>

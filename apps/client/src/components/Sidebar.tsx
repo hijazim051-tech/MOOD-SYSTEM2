@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useBranch } from "../context/BranchContext";
 import { PAGE_PERMISSION_KEYS } from "../lib/pageAccess";
 
@@ -54,6 +55,7 @@ const items: MenuItem[] = [
   { key: "driver-collections", label: "💰 تحصيلات المندوبين", roles: ["owner", "admin", "manager", "accountant"] },
   { key: "customers", label: "👥 العملاء" },
   { key: "employees", label: "👨‍💼 الموظفون" },
+  { key: "payroll-rules", label: "قواعد خصومات المرتب", roles: ["owner", "admin"] },
   { key: "attendance", label: "📍 الحضور والانصراف" },
   { key: "branches", label: "🏢 الفروع", roles: ["owner", "admin", "manager"] },
   { key: "users", label: "🛡️ المستخدمون والصلاحيات", roles: ["owner", "admin"] },
@@ -62,6 +64,17 @@ const items: MenuItem[] = [
   { key: "growth-center", label: "📈 مركز النمو", roles: ["owner", "admin", "manager"] },
   { key: "settings", label: "⚙️ الإعدادات" },
 ];
+
+const groups = [
+  { label: "المبيعات والطلبات", keys: ["pos","orders","new-order","drafts","order-returns","web-store","customers","drivers","driver-collections"] },
+  { label: "المخزون والإنتاج", keys: ["inventory","items","opening-stock","item-tracking","production","packaging","recipes","offers","ready-products","waste","advanced-operations"] },
+  { label: "المشتريات والموردون", keys: ["purchases","purchase-invoices","purchase-settlements","suppliers","supplier-reports"] },
+  { label: "المالية والتقارير", keys: ["treasury","expenses","daily-closing","reports","growth-center"] },
+  { label: "الموظفون والدوام", keys: ["employees","attendance","withdrawals","payroll-rules"] },
+  { label: "المهام والتواصل", keys: ["tasks","task-create","whatsapp-campaigns","whatsapp-logs","owner-notifications"] },
+  { label: "الإدارة والإعدادات", keys: ["branches","users","settings","activity-log","trash"] },
+];
+const itemsByKey = new Map(items.map(item => [item.key, item]));
 
 export function getVisiblePages(userRole: string, allowedPages: Set<string> | null) {
   const role = String(userRole || "employee").toLowerCase();
@@ -90,6 +103,23 @@ export default function Sidebar({
   function openPage(nextPage: string) {
     setPage(nextPage);
     onCloseMobile?.();
+  }
+
+  const [openGroup, setOpenGroup] = useState(() => groups.find(group => group.keys.includes(page))?.label ?? "");
+  useEffect(() => {
+    setOpenGroup(groups.find(group => group.keys.includes(page))?.label ?? "");
+  }, [page]);
+
+  const visible = new Set(getVisiblePages(userRole, allowedPages)
+    .filter(item => item.key !== "web-store" || userRole !== "manager" || canViewAllBranches)
+    .map(item => item.key));
+
+  function renderItem(key: string) {
+    return <li key={key}>
+      <button type="button" aria-current={page === key ? "page" : undefined}
+        className={`w-full rounded-xl px-3 py-2 text-right font-semibold hover:bg-white/10 ${page === key ? "bg-white/25" : ""}`}
+        onClick={() => openPage(key)}>{itemsByKey.get(key)?.label}</button>
+    </li>;
   }
 
   return (
@@ -151,42 +181,20 @@ export default function Sidebar({
 
         <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
           <ul className="space-y-2 text-base xl:text-lg">
-            {getVisiblePages(userRole, allowedPages)
-              .filter(item => item.key !== "web-store" || userRole !== "manager" || canViewAllBranches)
-              .map((item) => {
-                const active = page === item.key;
-
-                return (
-                  <li key={item.key}>
-                    <button
-                      type="button"
-                      onClick={() => openPage(item.key)}
-                      className="w-full rounded-xl px-3 py-3 text-right font-semibold transition active:scale-[0.99]"
-                      style={{
-                        backgroundColor: active
-                          ? "color-mix(in srgb, var(--branch-primary) 62%, white)"
-                          : undefined,
-                        boxShadow: active
-                          ? "0 8px 20px rgba(0,0,0,0.12)"
-                          : undefined,
-                      }}
-                      onMouseEnter={(event) => {
-                        if (!active) {
-                          event.currentTarget.style.backgroundColor =
-                            "rgba(255,255,255,0.10)";
-                        }
-                      }}
-                      onMouseLeave={(event) => {
-                        if (!active) {
-                          event.currentTarget.style.backgroundColor = "";
-                        }
-                      }}
-                    >
-                      {item.label}
-                    </button>
-                  </li>
-                );
-              })}
+            {visible.has("dashboard") && renderItem("dashboard")}
+            {groups.map(group => {
+              const keys = group.keys.filter(key => visible.has(key));
+              if (!keys.length) return null;
+              const expanded = openGroup === group.label;
+              return <li key={group.label}>
+                <button type="button" aria-expanded={expanded}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-right font-bold hover:bg-white/10"
+                  onClick={() => setOpenGroup(expanded ? "" : group.label)}>
+                  {group.label}<span aria-hidden="true">{expanded ? "−" : "+"}</span>
+                </button>
+                {expanded && <ul className="mr-3 space-y-1 border-r border-white/25 pr-2 text-sm">{keys.map(renderItem)}</ul>}
+              </li>;
+            })}
           </ul>
         </nav>
       </aside>
