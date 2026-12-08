@@ -1,3 +1,4 @@
+import FridayPayrollRules from "../components/FridayPayrollRules";
 import { useEffect, useState } from "react";
 import { tripoliDate } from "../lib/payrollDate";
 import { supabase } from "../lib/supabase";
@@ -36,7 +37,7 @@ export default function PayrollRules() {
       p_tiers: tiers.map(tier => ({ minutes: Number(tier.minutes), amount: Number(tier.amount) })),
     });
     setSaving(false);
-    setMessage(error?.message ?? "تم حفظ قاعدة الخصم بتاريخ التفعيل المحدد.");
+    setMessage(error?.code === "PGRST202" ? "دالة حفظ الخصومات غير موجودة في Supabase. شغّل ملف تحديث SQL المرفق." : error?.message ?? "تم حفظ قاعدة الخصم بتاريخ التفعيل المحدد.");
     if (!error) await load();
   }
 
@@ -60,6 +61,7 @@ export default function PayrollRules() {
       <button disabled={saving} className="rounded-xl bg-emerald-700 px-4 py-2 font-bold text-white">حفظ القاعدة</button>
       {message && <p role="status">{message}</p>}
     </form>
+    <FridayPayrollRules />
     <section className="space-y-3 rounded-2xl bg-white p-4 shadow">
       <h2 className="font-bold">سجل القواعد وتواريخ تفعيلها</h2>
       {rules.length === 0 && <p>ما فيش قواعد خصم مسجلة.</p>}

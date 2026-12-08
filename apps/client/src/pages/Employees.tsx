@@ -35,7 +35,7 @@ export default function Employees({ userRole }: { userRole: string }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [errorText, setErrorText] = useState("");
-  const [expanded, setExpanded] = useState("");
+  const [selectedId, setSelectedId] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [revision, setRevision] = useState(0);
 
@@ -101,6 +101,29 @@ export default function Employees({ userRole }: { userRole: string }) {
       .join(" ").toLowerCase().includes(search.trim().toLowerCase())), [rows, search]);
   const total = rows.reduce((sum, employee) => sum + employee.withdrawals, 0);
 
+  const selected = rows.find(row => row.id === selectedId);
+  if (selected && !loading) return (
+    <main dir="rtl" className="min-w-0 space-y-5 p-3 sm:p-6 lg:p-8">
+      <button type="button" className="rounded-xl border bg-white px-4 py-2 font-bold" onClick={() => setSelectedId("")}>
+        رجوع للموظفين
+      </button>
+      <section className="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
+        <h1 className="text-2xl font-black">{selected.name}</h1>
+        <p className="text-gray-600">{selected.details?.job_title || selected.role} · {selected.branch} · {selected.active ? "نشط" : "موقوف"}</p>
+        {canManage && <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {[
+            ["المرتب الشهري", selected.details ? `${Number(selected.details.monthly_salary).toFixed(2)} د.ل` : "غير محدد"],
+            ["اسم المستخدم",selected.username],["البريد",selected.email],["الهاتف",selected.details?.phone],
+            ["العنوان",selected.details?.address],["تاريخ المباشرة",selected.details?.hire_date],["ملاحظات",selected.details?.notes],
+          ].map(([label,value]) => <div key={label} className="rounded-xl bg-slate-50 p-2">
+            <dt className="text-sm text-gray-600">{label}</dt><dd className="break-words font-bold">{value || "—"}</dd>
+          </div>)}
+        </dl>}
+      </section>
+      {canManage && <EmployeePayroll key={selected.id} employeeId={selected.id} />}
+    </main>
+  );
+
   return (
     <div dir="rtl" className="space-y-5 p-3 sm:p-6 lg:p-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -124,12 +147,12 @@ export default function Employees({ userRole }: { userRole: string }) {
         <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {!filtered.length && <p className="p-4 text-gray-600">لا يوجد موظفون مطابقون.</p>}
           {filtered.map((employee) => (
-            <article key={employee.id} className={`rounded-2xl bg-white p-4 shadow-sm ${expanded === employee.id ? "md:col-span-2 xl:col-span-3" : ""}`}>
+            <article key={employee.id} className="rounded-2xl bg-white p-4 shadow-sm">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h2 className="text-lg font-black">
-                    <button type="button" aria-expanded={expanded === employee.id} className="text-right underline decoration-emerald-500"
-                      onClick={() => setExpanded(expanded === employee.id ? "" : employee.id)}>{employee.name}</button>
+                    <button type="button" className="text-right underline decoration-emerald-500"
+                      onClick={() => { setSelectedId(employee.id); window.scrollTo(0,0); }}>{employee.name}</button>
                   </h2>
                   <p className="text-sm text-gray-600">{employee.details?.job_title || employee.role} · {employee.branch}</p>
                 </div>
@@ -139,22 +162,6 @@ export default function Employees({ userRole }: { userRole: string }) {
                 <div className="rounded-xl bg-red-50 p-3">الغياب <strong>{employee.absences} يوم</strong></div>
                 <div className="rounded-xl bg-amber-50 p-3">المسحوبات <strong>{employee.withdrawals.toFixed(2)} د.ل</strong></div>
               </div>
-              {expanded === employee.id && canManage && (
-                <details open className="mt-3 border-t pt-3 text-sm">
-                  <summary className="cursor-pointer font-bold">بيانات الموظف</summary>
-                  <dl className="mt-2 grid grid-cols-2 gap-2">
-                    <dt>الراتب الشهري</dt><dd>{employee.details ? `${Number(employee.details.monthly_salary).toFixed(2)} د.ل` : "غير محدد"}</dd>
-                    <dt>اسم المستخدم</dt><dd className="break-words">{employee.username || "—"}</dd>
-                    <dt>البريد الإلكتروني</dt><dd className="break-words">{employee.email || "—"}</dd>
-                    <dt>صلاحية الدخول</dt><dd>{employee.role}</dd>
-                    <dt>الهاتف</dt><dd>{employee.details?.phone || "—"}</dd>
-                    <dt>العنوان</dt><dd className="break-words">{employee.details?.address || "—"}</dd>
-                    <dt>تاريخ المباشرة</dt><dd>{employee.details?.hire_date || "—"}</dd>
-                    <dt>ملاحظات</dt><dd className="break-words">{employee.details?.notes || "—"}</dd>
-                  </dl>
-                </details>
-              )}
-              {expanded === employee.id && canManage && <EmployeePayroll key={employee.id} employeeId={employee.id} />}
             </article>
           ))}
         </section>

@@ -46,6 +46,7 @@ export default function Withdrawals() {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving || !payrollMonth || !effectiveBranchId || !employees.some(person => person.id === employee)) return;
+    if (payrollMonth > tripoliDate().slice(0,7)) return setErrorText("ما ينفعش تخصم المسحوب من مرتب شهر ما بداش");
     const value = Number(amount);
     if (!Number.isFinite(value) || value <= 0) return setErrorText("اكتب مبلغًا أكبر من صفر");
     const person = employees.find(row => row.id === employee);
@@ -84,7 +85,7 @@ export default function Withdrawals() {
         <label>طريقة الصرف<select className={input} value={method} onChange={e => setMethod(e.target.value)}>
           <option value="cash">كاش</option><option value="bank">مصرف</option>
         </select></label>
-        <label>شهر الخصم<input required type="month" className={input} value={payrollMonth} onChange={e => setPayrollMonth(e.target.value)} /></label>
+        <label>شهر الخصم<input required type="month" max={tripoliDate().slice(0,7)} className={input} value={payrollMonth} onChange={e => setPayrollMonth(e.target.value)} /></label>
         <label>السبب<input maxLength={500} className={input} value={reason} onChange={e => setReason(e.target.value)} /></label>
         <button className="rounded-xl bg-emerald-700 p-3 font-bold text-white disabled:opacity-50">{saving ? "جاري الحفظ…" : "تسجيل المسحوب"}</button>
       </fieldset>
