@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import type { CatalogAssistantDraft } from "../lib/moodAssistant";
 import { supabase } from "../lib/supabase";
@@ -671,49 +672,21 @@ export default function Items({ assistantRequest, onAssistantRequestConsumed }: 
           notifyOwner: true,
         });
       } else {
-        const { data: insertedDetail, error } = await supabase
-          .from("product_details")
-          .insert(payload)
-          .select("id")
-          .single();
-
+        const { data: detailId, error } = await supabase.rpc("add_product_variant_for_branch", {
+          p_product: selectedProduct.id, p_branch: effectiveBranchId, p_name: payload.name,
+          p_stock: Number(detailForm.stock || 0), p_alert: Number(detailForm.alertLimit || 0),
+          p_important: detailForm.isImportant,
+        });
         if (error) throw error;
-
-        const initialStock = Number(detailForm.stock || 0);
-        if (initialStock !== 0) {
-          await adjustBranchStock({
-            branchId: effectiveBranchId,
-            productDetailId: Number(insertedDetail.id),
-            quantityChange: initialStock,
-            movementType: "opening_balance",
-            referenceType: "product_detail",
-            referenceId: insertedDetail.id,
-            notes: `رصيد افتتاحي من إدارة المنتجات (${selectedBranch?.name || "الفرع"})`,
-          });
-        }
-
-        const { error: branchAlertError } = await supabase
-          .from("branch_product_stock")
-          .upsert(
-            {
-              branch_id: effectiveBranchId,
-              product_detail_id: Number(insertedDetail.id),
-              stock: initialStock,
-              alert_limit: Number(detailForm.alertLimit || 0),
-            },
-            { onConflict: "branch_id,product_detail_id" },
-          );
-        if (branchAlertError) throw branchAlertError;
-
         await logActivity({
           action: "create",
           entityType: "product_detail",
-          entityId: insertedDetail.id,
+          entityId: detailId,
           entityLabel: `${selectedProduct.name} - ${payload.name}`,
           pageName: "إدارة المنتجات",
           description: `تمت إضافة ${getDetailLabel(selectedSection)} جديد للمنتج ${selectedProduct.name}`,
           newData: {
-            id: insertedDetail.id,
+            id: detailId,
             ...payload,
           },
           notifyOwner: true,
@@ -1139,8 +1112,7 @@ export default function Items({ assistantRequest, onAssistantRequestConsumed }: 
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="المخزون الحالي">
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 value={detailForm.stock}
                 onChange={(event) =>
@@ -1158,8 +1130,7 @@ export default function Items({ assistantRequest, onAssistantRequestConsumed }: 
             </Field>
 
             <Field label="حد التنبيه">
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 value={detailForm.alertLimit}
                 onChange={(event) =>
@@ -1175,8 +1146,7 @@ export default function Items({ assistantRequest, onAssistantRequestConsumed }: 
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="آخر سعر شراء">
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 step="0.01"
                 value={detailForm.buyPrice}
@@ -1191,8 +1161,7 @@ export default function Items({ assistantRequest, onAssistantRequestConsumed }: 
             </Field>
 
             <Field label="سعر البيع">
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 step="0.01"
                 value={detailForm.sellPrice}
@@ -1372,10 +1341,10 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div>
-      <label className="mb-2 block font-semibold">{label}</label>
+    <label className="block">
+      <span className="mb-2 block font-semibold">{label}</span>
       {children}
-    </div>
+    </label>
   );
 }
 

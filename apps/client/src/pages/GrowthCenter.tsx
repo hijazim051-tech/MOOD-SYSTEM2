@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 
@@ -210,7 +211,7 @@ export default function GrowthCenter() {
     {tab === "loyalty" && <div className="grid lg:grid-cols-2 gap-4">
       <Section title="تعديل نقاط عميل">
         <select className="w-full border rounded-xl p-3 mb-3" value={selectedCustomer?.id || ""} onChange={e=>setSelectedCustomer(customers.find(c=>c.id===Number(e.target.value))||null)}><option value="">اختر العميل</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} — {c.phone} — {c.loyalty_points} نقطة</option>)}</select>
-        <input type="number" value={points} onChange={e=>setPoints(Number(e.target.value))} placeholder="النقاط: موجب للإضافة وسالب للخصم" className="w-full border rounded-xl p-3 mb-3" />
+        <NumericInput value={points} onChange={e=>setPoints(Number(e.target.value))} placeholder="النقاط: موجب للإضافة وسالب للخصم" className="w-full border rounded-xl p-3 mb-3" />
         <input value={pointsReason} onChange={e=>setPointsReason(e.target.value)} placeholder="السبب" className="w-full border rounded-xl p-3 mb-3" />
         <button disabled={saving||!selectedCustomer||!points||!pointsReason.trim()} onClick={applyPoints} className="w-full bg-black text-white rounded-xl p-3 font-bold disabled:opacity-40">حفظ الحركة</button>
       </Section>

@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useBranch } from "../context/BranchContext";
@@ -1301,8 +1302,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
                         </Td>
                         <Td>{detail.stock}</Td>
                         <Td>
-                          <input
-                            type="number"
+                          <NumericInput
                             min="0"
                             step="1"
                             className={`${input} min-w-[110px]`}
@@ -1318,8 +1318,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
                           />
                         </Td>
                         <Td>
-                          <input
-                            type="number"
+                          <NumericInput
                             min="0"
                             step="0.01"
                             className={`${input} min-w-[130px]`}
@@ -1334,8 +1333,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
                           />
                         </Td>
                         <Td>
-                          <input
-                            type="number"
+                          <NumericInput
                             min="0"
                             step="0.01"
                             className={`${input} min-w-[130px]`}
@@ -1457,8 +1455,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="توصيل المشتريات">
-            <input
-              type="number"
+            <NumericInput
               className={input}
               value={deliveryCost}
               onChange={(event) =>
@@ -1468,8 +1465,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
           </Field>
 
           <Field label="مصاريف أخرى">
-            <input
-              type="number"
+            <NumericInput
               className={input}
               value={otherCosts}
               onChange={(event) =>
@@ -1501,8 +1497,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
           </Field>
 
           <Field label="المدفوع">
-            <input
-              type="number"
+            <NumericInput
               className={input}
               value={
                 selectedDisbursement
@@ -1581,10 +1576,10 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
             <input className={input} value={consumableDescription} onChange={(e) => setConsumableDescription(e.target.value)} placeholder="مثلاً: ورد صناعي وردي" />
           </Field>
           <Field label="الكمية">
-            <input className={input} type="number" min="0.01" step="any" value={consumableQuantity} onChange={(e) => setConsumableQuantity(e.target.value)} />
+            <NumericInput className={input} min="0.01" step="any" value={consumableQuantity} onChange={(e) => setConsumableQuantity(e.target.value)} />
           </Field>
           <Field label="سعر شراء الوحدة (د.ل)">
-            <input className={input} type="number" min="0.01" step="any" value={consumableUnitCost} onChange={(e) => setConsumableUnitCost(e.target.value)} />
+            <NumericInput className={input} min="0.01" step="any" value={consumableUnitCost} onChange={(e) => setConsumableUnitCost(e.target.value)} />
           </Field>
         </div>
         <p className="mt-3 font-black">الإجمالي: {money(Number(consumableQuantity || 0) * Number(consumableUnitCost || 0))} د.ل</p>
@@ -1684,8 +1679,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
               placeholder="اللون / الحجم / النوع"
             />
 
-            <input
-              type="number"
+            <NumericInput
               className={input}
               value={newBuy}
               onChange={(event) =>
@@ -1694,8 +1688,7 @@ export default function Purchases({ assistantRequest, onAssistantRequestConsumed
               placeholder="سعر الشراء"
             />
 
-            <input
-              type="number"
+            <NumericInput
               className={input}
               value={newSell}
               onChange={(event) =>

@@ -1,3 +1,4 @@
+import NumericInput from "./NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 
@@ -322,8 +323,7 @@ export default function OrderReturnDialog({
 
           <label className="font-semibold">
             قيمة الجزء المرتجع
-            <input
-              type="number"
+            <NumericInput
               min="1"
               step="1"
               disabled={returnType === "full"}
@@ -335,8 +335,7 @@ export default function OrderReturnDialog({
 
           <label className="font-semibold">
             المبلغ الذي سيرد للزبون
-            <input
-              type="number"
+            <NumericInput
               min="0"
               step="1"
               className={`${inputClass} mt-2`}
@@ -414,8 +413,7 @@ export default function OrderReturnDialog({
                     </td>
                     <td className="p-3 text-center">{wholeNumber(line.soldQuantity)}</td>
                     <td className="p-3">
-                      <input
-                        type="number"
+                      <NumericInput
                         min="0"
                         max={line.soldQuantity}
                         step="1"

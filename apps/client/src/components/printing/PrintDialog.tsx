@@ -1,3 +1,4 @@
+import NumericInput from "../NumericInput";
 import { useEffect, useState } from "react";
 import { loadSettings, type Settings } from "../../lib/settings";
 import {
@@ -132,8 +133,7 @@ export default function PrintDialog({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <label>
                 <span className="mb-2 block font-semibold">عدد النسخ</span>
-                <input
-                  type="number"
+                <NumericInput
                   min="1"
                   max="10"
                   value={copies}

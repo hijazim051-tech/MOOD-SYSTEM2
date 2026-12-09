@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useBranch } from "../context/BranchContext";
 import { loadPurchaseDisbursements, settlementStatus, type PurchaseDisbursement } from "../lib/purchaseDisbursements";
@@ -132,7 +133,7 @@ export default function PurchaseSettlements() {
             <label>الحساب<select className={control} value={account} onChange={(e) => setAccount(e.target.value)}>
               <option value="bank">المصرف</option><option value="cash">الكاش</option>
             </select></label>
-            <label>المبلغ<input className={control} required type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <label>المبلغ<NumericInput className={control} required min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
             {account === "bank" && <label>رقم التحويل المصرفي<input className={control} required maxLength={160} value={reference} onChange={(e) => setReference(e.target.value)} /></label>}
             <label>السبب<input className={control} required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           </div>

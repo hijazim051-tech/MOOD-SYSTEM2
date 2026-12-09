@@ -1,3 +1,4 @@
+import NumericInput from "../NumericInput";
 import { useMemo, useState } from "react";
 
 import type {
@@ -548,8 +549,7 @@ export default function OrderItemBuilder({
             سعر البيع
           </label>
 
-          <input
-            type="number"
+          <NumericInput
             min="0"
             value={item.sellPrice || ""}
             onChange={(event) =>
@@ -661,8 +661,7 @@ export default function OrderItemBuilder({
                 placeholder="اسم المحتوى الخارجي"
               />
 
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 value={externalCost}
                 onChange={(event) =>
@@ -702,8 +701,7 @@ export default function OrderItemBuilder({
             </select>
           )}
 
-          <input
-            type="number"
+          <NumericInput
             min="0.01"
             step="0.01"
             value={quantity}
@@ -796,8 +794,7 @@ export default function OrderItemBuilder({
                           </td>
 
                           <td className="p-3">
-                            <input
-                              type="number"
+                            <NumericInput
                               min="0.01"
                               step="0.01"
                               value={

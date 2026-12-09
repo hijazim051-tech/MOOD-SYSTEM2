@@ -1,3 +1,4 @@
+import NumericInput from "./NumericInput";
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
 
@@ -131,7 +132,7 @@ export default function CashCollections({ refreshedAt, onRecorded }: {
           ) : (
             <>
               <label className="block font-semibold">المبلغ
-                <input type="number" min="0.01" step="0.01" required disabled={saving} className="mt-1 block w-full rounded-lg border p-2"
+                <NumericInput min="0.01" step="0.01" required disabled={saving} className="mt-1 block w-full rounded-lg border p-2"
                   value={amount} onChange={(event) => setAmount(event.target.value)} />
               </label>
               <label className="block font-semibold">سبب السحب

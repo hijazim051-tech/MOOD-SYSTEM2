@@ -1,3 +1,4 @@
+import NumericInput from "../NumericInput";
 import { useEffect, useMemo, useState } from "react";
 
 import type {
@@ -432,8 +433,7 @@ export default function BouquetBuilder({
             ))}
           </select>
 
-          <input
-            type="number"
+          <NumericInput
             min="1"
             value={flowerQuantity}
             onChange={(event) =>
@@ -607,16 +607,14 @@ export default function BouquetBuilder({
             className="rounded-xl border p-3"
             placeholder="اسم المحتوى"
           />
-          <input
-            type="number"
+          <NumericInput
             min="1"
             value={externalQuantity}
             onChange={(event) => setExternalQuantity(event.target.value)}
             className="rounded-xl border p-3"
             placeholder="الكمية"
           />
-          <input
-            type="number"
+          <NumericInput
             min="0"
             step="0.01"
             value={externalCost}
@@ -624,8 +622,7 @@ export default function BouquetBuilder({
             className="rounded-xl border p-3"
             placeholder="التكلفة"
           />
-          <input
-            type="number"
+          <NumericInput
             min="0"
             step="0.01"
             value={externalPrice}

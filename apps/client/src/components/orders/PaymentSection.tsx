@@ -1,3 +1,4 @@
+import NumericInput from "../NumericInput";
 import DeliveryDriverPicker from "./DeliveryDriverPicker";
 
 export type PaymentData = {
@@ -179,8 +180,7 @@ export default function PaymentSection({ value, onChange, mode = "all", onSkipDe
         <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {(value.paymentMethod === "cash" ||
             value.paymentMethod === "mixed") && (
-            <input
-              type="number"
+            <NumericInput
               min="0"
               step="0.01"
               value={value.cashAmount || ""}
@@ -197,8 +197,7 @@ export default function PaymentSection({ value, onChange, mode = "all", onSkipDe
 
           {(value.paymentMethod === "bank" ||
             value.paymentMethod === "mixed") && (
-            <input
-              type="number"
+            <NumericInput
               min="0"
               step="0.01"
               value={value.bankAmount || ""}
@@ -215,8 +214,7 @@ export default function PaymentSection({ value, onChange, mode = "all", onSkipDe
 
           {(value.paymentMethod === "transfer" ||
             value.paymentMethod === "mixed") && (
-            <input
-              type="number"
+            <NumericInput
               min="0"
               step="0.01"
               value={value.transferAmount || ""}
@@ -234,8 +232,7 @@ export default function PaymentSection({ value, onChange, mode = "all", onSkipDe
           {(value.paymentMethod === "deposit" ||
             value.paymentMethod === "mixed") && (
             <div className="grid grid-cols-1 gap-3 rounded-xl border bg-amber-50 p-3 md:col-span-2 md:grid-cols-2">
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 step="0.01"
                 value={value.depositAmount || ""}
@@ -305,8 +302,7 @@ export default function PaymentSection({ value, onChange, mode = "all", onSkipDe
           </div>
           {value.deliveryPaymentMethod !== "none" && (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <input
-              type="number"
+            <NumericInput
               min="0"
               step="0.01"
               value={value.deliveryFee || ""}

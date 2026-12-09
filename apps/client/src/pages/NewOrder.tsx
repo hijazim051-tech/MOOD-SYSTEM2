@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 
 import CustomerInfo, {
@@ -1616,8 +1617,7 @@ function SingleProductEditor({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div>
             <label className="mb-2 block font-semibold">الكمية</label>
-            <input
-              type="number"
+            <NumericInput
               min="1"
               value={product.quantity}
               onChange={(event) =>
@@ -1637,8 +1637,7 @@ function SingleProductEditor({
             <label className="mb-2 block font-semibold">
               سعر بيع الوحدة
             </label>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               step="0.01"
               value={product.unitPrice}
@@ -1762,7 +1761,7 @@ function ReadyProductDialog({
 
           <label className="block font-semibold">
             السعر النهائي للعرض
-            <input type="number" min="0.01" step="0.01" max={sellPrice} value={offerPrice}
+            <NumericInput min="0.01" step="0.01" max={sellPrice} value={offerPrice}
               onChange={(event) => onOfferPriceChange(event.target.value)}
               className="mt-2 w-full rounded-xl border p-3" />
           </label>
@@ -1772,7 +1771,7 @@ function ReadyProductDialog({
               {wrapping.map((option) => (
                 <label key={option.tempId} className="flex items-center justify-between gap-2">
                   {option.materialName}
-                  <input type="number" min="0" step="1" value={wrappingUsed[option.tempId] || 0}
+                  <NumericInput min="0" step="1" value={wrappingUsed[option.tempId] || 0}
                     onChange={(event) => onWrappingChange(option.tempId, Math.max(0, Number(event.target.value)))}
                     className="w-24 rounded-lg border p-2" />
                 </label>

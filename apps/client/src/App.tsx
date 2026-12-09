@@ -1,3 +1,4 @@
+import ManagementBranchEntry from "./components/branches/ManagementBranchEntry";
 import {
   useEffect,
   useMemo,
@@ -652,6 +653,7 @@ function App() {
 
   return (
     <BranchProvider userRole={userRole} userBranchId={userBranchId} canViewAllBranches={canViewAllBranches}>
+    <ManagementBranchEntry key={assistantUserId} enabled={["owner","admin","manager","accountant"].includes(userRole)} onLogout={logout}>
     <div className="flex min-h-screen bg-gray-100">
       <Sidebar
         page={page}
@@ -778,6 +780,7 @@ function App() {
         </section>
       </main>
     </div>
+    </ManagementBranchEntry>
     </BranchProvider>
   );
 }
@@ -870,7 +873,7 @@ function BranchHeader({
         <button
           type="button"
           onClick={() => setMobileMenuOpen(true)}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl text-white shadow-sm xl:hidden"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl text-white shadow-sm md:hidden"
           style={{ backgroundColor: primaryColor }}
           aria-label="فتح القائمة"
         >

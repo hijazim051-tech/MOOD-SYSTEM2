@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useBranch } from "../context/BranchContext";
@@ -174,8 +175,7 @@ export default function Treasury() {
                 <option value="out">نقص / خارج</option>
               </select>
 
-              <input
-                type="number"
+              <NumericInput
                 min="0.01"
                 step="0.01"
                 className={input}

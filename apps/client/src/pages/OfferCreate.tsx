@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import BouquetBuilder, { createEmptyBouquet } from "../components/orders/BouquetBuilder";
 import BoxBuilder, { createEmptyBox } from "../components/orders/BoxBuilder";
@@ -117,7 +118,7 @@ export default function OfferCreate() {
       </div>
       <div className="mt-5 grid gap-3 md:grid-cols-2">
         <input className="rounded-xl border p-3" placeholder="اسم العرض" value={title} onChange={e=>setTitle(e.target.value)} />
-        <input type="number" className="rounded-xl border p-3" placeholder={`سعر العرض (الحالي ${calculatedPrice.toFixed(2)})`} value={offerPrice} onChange={e=>setOfferPrice(e.target.value)} />
+        <NumericInput className="rounded-xl border p-3" placeholder={`سعر العرض (الحالي ${calculatedPrice.toFixed(2)})`} value={offerPrice} onChange={e=>setOfferPrice(e.target.value)} />
         <input type="date" className="rounded-xl border p-3" value={startsAt} onChange={e=>setStartsAt(e.target.value)} />
         <input type="date" className="rounded-xl border p-3" value={endsAt} onChange={e=>setEndsAt(e.target.value)} />
       </div>
@@ -133,7 +134,7 @@ export default function OfferCreate() {
 function SingleOfferProduct({ product, materials, onChange }: { product: any; materials: OrderMaterial[]; onChange: (value:any)=>void }) {
   return <div className="grid gap-3 md:grid-cols-2">
     <select className="rounded-xl border p-3 md:col-span-2" value={product.productDetailId || ""} onChange={e=>{const m=materials.find(x=>x.id===Number(e.target.value)); if(!m)return; onChange({...product,productDetailId:m.id,productName:m.name,unitCost:m.buyPrice,unitPrice:m.sellPrice,stock:m.stock})}}><option value="">اختر المنتج من المخزون</option>{materials.map(m=><option key={m.id} value={m.id}>{m.productName} — {m.color || m.name} — مخزون {m.stock} — {m.sellPrice} د.ل</option>)}</select>
-    <input type="number" min="1" className="rounded-xl border p-3" value={product.quantity} onChange={e=>onChange({...product,quantity:Number(e.target.value||1)})} placeholder="الكمية" />
-    <input type="number" min="0" className="rounded-xl border p-3" value={product.unitPrice} onChange={e=>onChange({...product,unitPrice:Number(e.target.value||0)})} placeholder="سعر الوحدة" />
+    <NumericInput min="1" className="rounded-xl border p-3" value={product.quantity} onChange={e=>onChange({...product,quantity:Number(e.target.value||1)})} placeholder="الكمية" />
+    <NumericInput min="0" className="rounded-xl border p-3" value={product.unitPrice} onChange={e=>onChange({...product,unitPrice:Number(e.target.value||0)})} placeholder="سعر الوحدة" />
   </div>;
 }

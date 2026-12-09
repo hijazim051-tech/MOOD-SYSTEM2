@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -640,8 +641,7 @@ function NumberInput({
   return (
     <div>
       <label className="mb-2 block font-semibold">{label}</label>
-      <input
-        type="number"
+      <NumericInput
         min="0"
         step="0.01"
         value={value}

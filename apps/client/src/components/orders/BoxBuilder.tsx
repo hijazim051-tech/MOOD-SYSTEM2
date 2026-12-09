@@ -1,3 +1,4 @@
+import NumericInput from "../NumericInput";
 import { useMemo, useState } from "react";
 import type { BoxVariant, OrderMaterial } from "../../lib/orderCatalog";
 import {
@@ -387,8 +388,7 @@ export default function BoxBuilder({
               <span className="mb-2 block font-black">
                 سعر البيع النهائي للبوكس *
               </span>
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 step="0.01"
                 value={box.boxPrice || ""}
@@ -440,8 +440,7 @@ export default function BoxBuilder({
                   </option>
                 ))}
               </select>
-              <input
-                type="number"
+              <NumericInput
                 min="1"
                 value={additionQuantity}
                 onChange={(event) => setAdditionQuantity(event.target.value)}
@@ -495,9 +494,9 @@ export default function BoxBuilder({
         <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <input value={externalName} onChange={(e)=>setExternalName(e.target.value)} className={inputClass} placeholder="اسم المنتج"/>
           <input value={externalDescription} onChange={(e)=>setExternalDescription(e.target.value)} className={inputClass} placeholder="الوصف"/>
-          <input type="number" min="1" value={externalQuantity} onChange={(e)=>setExternalQuantity(e.target.value)} className={inputClass} placeholder="الكمية"/>
-          <input type="number" min="0" step="0.01" value={externalCost} onChange={(e)=>setExternalCost(e.target.value)} className={inputClass} placeholder="تكلفة الشراء"/>
-          <input type="number" min="0" step="0.01" value={externalPrice} onChange={(e)=>setExternalPrice(e.target.value)} className={inputClass} placeholder="سعر البيع"/>
+          <NumericInput min="1" value={externalQuantity} onChange={(e)=>setExternalQuantity(e.target.value)} className={inputClass} placeholder="الكمية"/>
+          <NumericInput min="0" step="0.01" value={externalCost} onChange={(e)=>setExternalCost(e.target.value)} className={inputClass} placeholder="تكلفة الشراء"/>
+          <NumericInput min="0" step="0.01" value={externalPrice} onChange={(e)=>setExternalPrice(e.target.value)} className={inputClass} placeholder="سعر البيع"/>
           <select
             value={externalPaymentMethod}
             onChange={(e)=>setExternalPaymentMethod(e.target.value as "cash"|"bank")}

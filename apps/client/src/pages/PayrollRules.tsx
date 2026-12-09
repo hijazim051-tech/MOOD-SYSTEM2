@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import FridayPayrollRules from "../components/FridayPayrollRules";
 import { useEffect, useState } from "react";
 import { tripoliDate } from "../lib/payrollDate";
@@ -47,13 +48,13 @@ export default function PayrollRules() {
       <p>اختَر تاريخ التفعيل. في التأخير يُطبق مبلغ أعلى حد وصل له الموظف، مرة واحدة في اليوم.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>تاريخ التفعيل<input required className={field} type="date" min={tripoliDate()} value={from} onChange={e => setFrom(e.target.value)} /></label>
-        <label>خصم يوم الغياب بالدينار<input required className={field} type="number" min="0" step="0.01" value={absence} onChange={e => setAbsence(e.target.value)} /></label>
+        <label>خصم يوم الغياب بالدينار<NumericInput required className={field} min="0" step="0.01" value={absence} onChange={e => setAbsence(e.target.value)} /></label>
       </div>
       <fieldset disabled={saving} className="space-y-3">
         <legend className="font-bold">درجات التأخير</legend>
         {tiers.map((tier,index) => <div key={index} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-          <label>من دقيقة<input required className={field} type="number" min="1" max="1440" value={tier.minutes} onChange={e => editTier(index,"minutes",e.target.value)} /></label>
-          <label>الخصم بالدينار<input required className={field} type="number" min="0" step="0.01" value={tier.amount} onChange={e => editTier(index,"amount",e.target.value)} /></label>
+          <label>من دقيقة<NumericInput required className={field} min="1" max="1440" value={tier.minutes} onChange={e => editTier(index,"minutes",e.target.value)} /></label>
+          <label>الخصم بالدينار<NumericInput required className={field} min="0" step="0.01" value={tier.amount} onChange={e => editTier(index,"amount",e.target.value)} /></label>
           <button type="button" className="self-end rounded-lg border px-3 py-2" onClick={() => setTiers(rows => rows.filter((_,i) => i !== index))}>حذف الدرجة</button>
         </div>)}
         <button type="button" disabled={tiers.length >= 20} className="rounded-xl border px-4 py-2" onClick={() => setTiers(rows => [...rows,{ minutes:"",amount:"" }])}>إضافة درجة تأخير</button>

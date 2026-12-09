@@ -1,3 +1,4 @@
+import NumericInput from "../NumericInput";
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import {
@@ -294,7 +295,7 @@ export default function UserDialog({
               <input className="mt-1 w-full rounded-xl border p-3" value={jobTitle} maxLength={120} disabled={saving} onChange={(e) => setJobTitle(e.target.value)} />
             </label>
             <label>الراتب الشهري (د.ل)
-              <input className="mt-1 w-full rounded-xl border p-3" type="number" min="0" max="99999999.99" step="0.01" value={salary} disabled={saving} onChange={(e) => setSalary(e.target.value)} />
+              <NumericInput className="mt-1 w-full rounded-xl border p-3" min="0" max="99999999.99" step="0.01" value={salary} disabled={saving} onChange={(e) => setSalary(e.target.value)} />
             </label>
             <label>رقم الهاتف
               <input className="mt-1 w-full rounded-xl border p-3" type="tel" value={phone} maxLength={40} disabled={saving} onChange={(e) => setPhone(e.target.value)} />

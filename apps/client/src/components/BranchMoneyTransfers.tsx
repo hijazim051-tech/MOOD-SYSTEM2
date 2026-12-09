@@ -1,3 +1,4 @@
+import NumericInput from "./NumericInput";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 
@@ -102,7 +103,7 @@ export default function BranchMoneyTransfers({ branches }: { branches: Branch[] 
           </select>
         </label>
         <label className="text-sm font-bold">المبلغ بالدينار
-          <input required className={inputClass} type="number" min="0.01" step="0.01" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
+          <NumericInput required className={inputClass} min="0.01" step="0.01" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
         </label>
         <label className="text-sm font-bold sm:col-span-2">ملاحظة
           <input className={inputClass} maxLength={300} value={note} onChange={e => setNote(e.target.value)} />

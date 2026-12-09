@@ -1,3 +1,4 @@
+import NumericInput from "./NumericInput";
 import { useEffect, useState, type FormEvent } from "react";
 import { closingToday, shiftNames, tripoliTimezone, type ClosingPeriod, type Shift } from "../lib/closingShifts";
 import { supabase } from "../lib/supabase";
@@ -147,10 +148,10 @@ export default function ShiftCashClosing({ date, period }: { date: string; perio
           <p>الكاش المتوقع في الدرج <strong>{money(Math.max(currentForm.shop.cash, 0))}</strong></p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label>كم كاش خديت؟
-              <input className={numberField} type="number" min="0" step="0.01" required disabled={saving} value={currentForm.taken} onChange={(e) => edit({ taken: e.target.value })} />
+              <NumericInput className={numberField} min="0" step="0.01" required disabled={saving} value={currentForm.taken} onChange={(e) => edit({ taken: e.target.value })} />
             </label>
             <label>كم كاش خليت في الدرج؟
-              <input className={numberField} type="number" min="0" step="0.01" required disabled={saving} value={currentForm.kept} onChange={(e) => edit({ kept: e.target.value })} />
+              <NumericInput className={numberField} min="0" step="0.01" required disabled={saving} value={currentForm.kept} onChange={(e) => edit({ kept: e.target.value })} />
             </label>
           </div>
           {difference < 0 && <p className="font-bold text-red-700">العجز {money(-difference)}. يتسجل مع الإقفال.</p>}

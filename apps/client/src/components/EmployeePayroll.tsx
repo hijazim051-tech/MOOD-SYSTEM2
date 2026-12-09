@@ -1,3 +1,4 @@
+import EmployeeSalaryPayment from "./EmployeeSalaryPayment";
 import { useEffect, useState } from "react";
 import { tripoliDate } from "../lib/payrollDate";
 import { supabase } from "../lib/supabase";
@@ -60,7 +61,7 @@ export default function EmployeePayroll({ employeeId }: {employeeId: string}) {
       {report.salary === null && <p className="rounded-lg bg-amber-50 p-2">بيانات المرتب أو جدول الدوام ناقصة للفترة المختارة.</p>}
       <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {([["أساسي الفترة",report.salary],["خصومات الدوام",report.deductions],["المسحوبات المحتسبة",report.withdrawn],["الصافي المحسوب",report.net]] as const)
-          .map(([label,value]) => <div key={label} className="rounded-xl bg-slate-100 p-3"><dt className="text-sm">{label}</dt><dd className="font-black">{money(value)}</dd></div>)}
+          .map(([label,value]) => <div key={label} className="rounded-xl bg-slate-100 p-3"><dt className="text-sm">{label}</dt><dd className="font-black">{money(value)}</dd>{label === "الصافي المحسوب" && <EmployeeSalaryPayment key={`${employeeId}-${from}-${to}`} employeeId={employeeId} from={from} to={to} net={report.net} />}</div>)}
       </dl>
       {report.net !== null && report.net < 0 && <p role="status" className="rounded-lg bg-amber-50 p-2">الخصومات والمسحوبات أعلى من أساسي الفترة لهذه الفترة.</p>}
       {report.shifts.length === 0 && <p className="rounded-lg bg-amber-50 p-2">جدول الدوام الحالي فارغ. اضبط أيام العمل ومواعيدها من «جدول الدوام الأسبوعي» لحساب التأخير والغياب تلقائيًا.</p>}

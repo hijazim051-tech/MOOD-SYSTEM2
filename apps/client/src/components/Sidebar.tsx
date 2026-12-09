@@ -129,13 +129,13 @@ export default function Sidebar({
           type="button"
           aria-label="إغلاق القائمة"
           onClick={onCloseMobile}
-          className="fixed inset-0 z-[9997] bg-black/45 xl:hidden"
+          className="fixed inset-0 z-[9997] bg-black/45 md:hidden"
         />
       )}
 
       <aside
         dir="rtl"
-        className={`fixed inset-y-0 right-0 z-[9998] flex w-[86vw] max-w-72 flex-col p-4 text-white shadow-2xl transition-transform duration-200 xl:sticky xl:top-0 xl:z-20 xl:h-[100dvh] xl:w-64 xl:translate-x-0 xl:p-6 xl:shadow-none ${
+        className={`fixed inset-y-0 right-0 z-[9998] flex w-[86vw] max-w-72 flex-col p-4 text-white shadow-2xl transition-transform duration-200 md:sticky md:top-0 md:z-20 md:h-[100dvh] md:w-48 md:shrink-0 md:translate-x-0 lg:w-64 xl:p-6 md:shadow-none ${
           mobileOpen ? "translate-x-0" : "translate-x-full"
         }`}
         style={{
@@ -172,7 +172,7 @@ export default function Sidebar({
           <button
             type="button"
             onClick={onCloseMobile}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-xl xl:hidden"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-xl md:hidden"
             aria-label="إغلاق القائمة"
           >
             ✕

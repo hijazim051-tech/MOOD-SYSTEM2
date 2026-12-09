@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { getActiveDeliveryDrivers } from "../lib/deliveryDrivers";
 import DeliveryDriverPicker from "../components/orders/DeliveryDriverPicker";
 import ReservationShortages from "../components/orders/ReservationShortages";
@@ -1015,8 +1016,7 @@ export default function Orders({
             </div>
 
             <Field label="المبلغ المستلم الآن">
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 step="1"
                 className={inputClass}
@@ -1104,8 +1104,7 @@ export default function Orders({
             </Field>
 
             <Field label="المبلغ المطلوب من المندوب">
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 step="1"
                 className={`${inputClass} bg-gray-50 font-bold`}

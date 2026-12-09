@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useState } from "react";
 
 import {
@@ -89,10 +90,9 @@ export default function Recipes() {
             <option value="custom">تصميم خاص</option>
           </select>
 
-          <input
+          <NumericInput
             value={sellPrice}
             onChange={(e) => setSellPrice(e.target.value)}
-            type="number"
             className="rounded-xl border p-3"
             placeholder="سعر البيع"
           />

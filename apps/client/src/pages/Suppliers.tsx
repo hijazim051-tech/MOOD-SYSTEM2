@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useBranch } from "../context/BranchContext";
@@ -1006,8 +1007,7 @@ function PaymentDialog({
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="قيمة الدفعة">
-          <input
-            type="number"
+          <NumericInput
             min="0.01"
             step="0.01"
             value={amount}

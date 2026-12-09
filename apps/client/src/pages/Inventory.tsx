@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useBranch } from "../context/BranchContext";
@@ -328,7 +329,11 @@ export default function Inventory() {
 }
 
 function Field({ label, value, onChange, type = "text" }: { label: string; value: string; onChange: (value: string) => void; type?: "text" | "number" }) {
-  return <label className="space-y-1"><span className="text-sm font-bold text-gray-700">{label}</span><input type={type} step={type === "number" ? "0.01" : undefined} className="w-full rounded-xl border p-3" value={value} onChange={(e) => onChange(e.target.value)} /></label>;
+  const props = {className:"w-full rounded-xl border p-3",value,onChange:(event:React.ChangeEvent<HTMLInputElement>)=>onChange(event.target.value)};
+  return <label className="space-y-1">
+    <span className="text-sm font-bold text-gray-700">{label}</span>
+    {type === "number" ? <NumericInput {...props} step="0.01" /> : <input {...props} />}
+  </label>;
 }
 function Card({ t, v }: { t: string; v: string }) { return <div className="rounded-2xl bg-white p-5 shadow"><p className="text-sm text-gray-500">{t}</p><p className="mt-2 text-2xl font-black">{v}</p></div>; }
 function Th({ children }: { children: React.ReactNode }) { return <th className="p-3">{children}</th>; }

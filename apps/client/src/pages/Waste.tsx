@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useBranch } from "../context/BranchContext";
@@ -115,7 +116,7 @@ export default function Waste() {
       </div> : <Field label="فئة سعر الاستخدام"><select value={tierId} onChange={e=>setTierId(e.target.value)} className={inputClass}><option value="">اختر الفئة</option>{tiers.map(x=><option key={x.id} value={x.id}>فئة {x.usagePrice} د.ل — المخزون {x.stock}</option>)}</select></Field>}
 
       <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Field label="الكمية التالفة"><input type="number" min="0.01" step="0.01" value={quantity} onChange={e=>setQuantity(e.target.value)} className={inputClass}/></Field>
+        <Field label="الكمية التالفة"><NumericInput min="0.01" step="0.01" value={quantity} onChange={e=>setQuantity(e.target.value)} className={inputClass}/></Field>
         <Field label="التاريخ"><input type="date" value={wasteDate} onChange={e=>setWasteDate(e.target.value)} className={inputClass}/></Field>
         <Field label="سبب التلف"><select value={reason} onChange={e=>setReason(e.target.value)} className={inputClass}>{reasons.map(x=><option key={x}>{x}</option>)}</select></Field>
         <Field label="الموظف المسؤول"><input value={employeeName} onChange={e=>setEmployeeName(e.target.value)} className={inputClass} placeholder="اختياري"/></Field>

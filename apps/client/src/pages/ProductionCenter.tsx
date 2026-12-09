@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { moveToTrash } from "../lib/trash";
@@ -522,8 +523,7 @@ export default function ProductionCenter() {
           )}
 
           <Field label="قيمة المحتوى">
-            <input
-              type="number"
+            <NumericInput
               min="0.01"
               step="0.01"
               value={contentValue}
@@ -534,8 +534,7 @@ export default function ProductionCenter() {
           </Field>
 
           <Field label="سعر البيع النهائي">
-            <input
-              type="number"
+            <NumericInput
               min="0.01"
               step="0.01"
               value={sellPrice}

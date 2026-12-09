@@ -1,3 +1,4 @@
+import NumericInput from "../NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import {
   addRecipeItem,
@@ -147,10 +148,9 @@ export default function RecipeBuilderModal({ product, onClose }: Props) {
               ))}
             </select>
 
-            <input
+            <NumericInput
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
-              type="number"
               className="rounded-xl border p-3"
               placeholder="الكمية"
             />

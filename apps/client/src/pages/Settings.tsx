@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { DEFAULT_WHATSAPP_SETTINGS, refreshWhatsAppSettings, saveWhatsAppSettings } from "../lib/whatsappSettings";
@@ -1710,8 +1711,7 @@ function NumberField({
   return (
     <div>
       <label className="mb-2 block font-semibold">{label}</label>
-      <input
-        type="number"
+      <NumericInput
         min={min}
         step={step}
         value={value}

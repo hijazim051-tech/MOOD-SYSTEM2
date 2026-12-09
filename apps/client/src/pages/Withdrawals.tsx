@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useRef, useState } from "react";
 import { tripoliDate } from "../lib/payrollDate";
 import { supabase } from "../lib/supabase";
@@ -81,7 +82,7 @@ export default function Withdrawals() {
           <option value="">اختر الموظف</option>
           {employees.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
         </select></label>
-        <label>المبلغ بالدينار<input required type="number" min="0.01" step="0.01" className={input} value={amount} onChange={e => setAmount(e.target.value)} /></label>
+        <label>المبلغ بالدينار<NumericInput required min="0.01" step="0.01" className={input} value={amount} onChange={e => setAmount(e.target.value)} /></label>
         <label>طريقة الصرف<select className={input} value={method} onChange={e => setMethod(e.target.value)}>
           <option value="cash">كاش</option><option value="bank">مصرف</option>
         </select></label>

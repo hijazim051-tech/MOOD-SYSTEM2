@@ -1,3 +1,4 @@
+import NumericInput from "../components/NumericInput";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useBranch } from "../context/BranchContext";
@@ -1220,8 +1221,7 @@ export default function PackagingEmployee() {
                                 −
                               </button>
 
-                              <input
-                                type="number"
+                              <NumericInput
                                 min="0"
                                 max={option.stock}
                                 value={quantity}
@@ -1325,8 +1325,7 @@ export default function PackagingEmployee() {
                               −
                             </button>
 
-                            <input
-                              type="number"
+                            <NumericInput
                               min="0"
                               max={tier.stock}
                               value={quantity}
